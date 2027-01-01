@@ -5,6 +5,8 @@
   --ink: #40200f;
   --ink-soft: #6b4a36;
   --ember: #a8481a;
+  --line: #f4eee2;
+  --line-typing: #3f2a20;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -100,7 +102,7 @@
   height: 48px;
   padding: 0 4px;
   border: 0;
-  border-bottom: 1.5px solid rgba(64, 32, 15, 0.55);
+  border-bottom: 1.5px solid var(--line);
   border-radius: 0;
   outline: none;
   background: transparent;
@@ -108,11 +110,13 @@
   letter-spacing: -0.008em;
   text-align: center;
   color: var(--ink);
-  caret-color: var(--ember);
+  caret-color: var(--line-typing);
   transition: border-color 0.3s, box-shadow 0.3s;
 }
 .field::placeholder { color: #7a5a45; opacity: 1; }
-.field:focus { border-color: var(--ember); box-shadow: 0 1px 0 var(--ember); }
+.field:focus { box-shadow: 0 1px 0 var(--line); }
+/* The field is focused on load, so darken only once there is text in it. */
+.field:focus:not(:placeholder-shown) { border-color: var(--line-typing); box-shadow: 0 1px 0 var(--line-typing); }
 .field:-webkit-autofill {
   -webkit-text-fill-color: var(--ink);
   transition: background-color 99999s;
