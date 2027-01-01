@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import AuthHandler from "@/components/AuthHandler";
-import EmberButton from "@/components/hearth/EmberButton";
-import HearthStage from "@/components/hearth/HearthStage";
-import { igniteHearth, sendSparks, stokeHearth } from "@/components/hearth/hearthField";
+import HearthRoom from "@/components/hearth/HearthRoom";
+import SmolderButton from "@/components/hearth/SmolderButton";
 import styles from "@/components/hearth/hearth.module.css";
 
 type ViewState = "form" | "sent" | "not-allowed" | "waitlist-joined";
@@ -37,7 +36,6 @@ export default function SignInPage() {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    sendSparks(14);
 
     // Get email from input ref (more reliable with some browser automation)
     const emailValue = emailInputRef.current?.value || email;
@@ -58,7 +56,6 @@ export default function SignInPage() {
       const data = await response.json();
 
       if (response.ok) {
-        igniteHearth();
         setView("sent");
       } else if (data.error === 'not_allowed') {
         setView("not-allowed");
@@ -70,7 +67,6 @@ export default function SignInPage() {
       setError(GENERIC_ERROR);
     } finally {
       setLoading(false);
-      stokeHearth(0);
     }
   };
 
@@ -86,7 +82,6 @@ export default function SignInPage() {
       });
 
       if (response.ok) {
-        igniteHearth();
         setView("waitlist-joined");
       } else {
         const message = await response.text();
@@ -98,7 +93,6 @@ export default function SignInPage() {
       setError(GENERIC_ERROR);
     } finally {
       setLoading(false);
-      stokeHearth(0);
     }
   };
 
@@ -119,12 +113,12 @@ export default function SignInPage() {
       {/* Handle auth redirects from magic links */}
       <AuthHandler />
 
-      <HearthStage step={view}>
+      <HearthRoom>
         {view === "form" && (
           <>
-            <h1 className={styles.title}>Play with Fire</h1>
-            <p className={styles.lede}>Enter your email and we&apos;ll send you a sign-in link.</p>
-            <form onSubmit={handleMagicLink} className={styles.actions}>
+            <h1 className={styles.title}>Sign in</h1>
+            <p className={styles.note}>We&apos;ll email you a link.</p>
+            <form onSubmit={handleMagicLink} className={styles.form}>
               <input
                 ref={emailInputRef}
                 type="email"
@@ -135,16 +129,13 @@ export default function SignInPage() {
                 placeholder="you@company.com"
                 required
                 defaultValue=""
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  sendSparks(1);
-                }}
+                onChange={(e) => setEmail(e.target.value)}
                 className={styles.field}
               />
               {errorMessage}
-              <EmberButton type="submit" wide busy={loading}>
+              <SmolderButton type="submit" busy={loading}>
                 {loading ? "Kindling..." : "Continue"}
-              </EmberButton>
+              </SmolderButton>
             </form>
           </>
         )}
@@ -152,49 +143,43 @@ export default function SignInPage() {
         {view === "sent" && (
           <>
             <h1 className={styles.title}>Check your email</h1>
-            <p className={styles.lede}>
+            <p className={styles.note}>
               We sent a magic link to <strong>{email}</strong>. Click the link to sign in.
             </p>
-            <div className={styles.actions}>
-              <button type="button" onClick={resetForm} className={styles.quiet}>
-                Use a different email
-              </button>
-            </div>
+            <button type="button" onClick={resetForm} className={styles.quiet}>
+              Use a different email
+            </button>
           </>
         )}
 
         {view === "not-allowed" && (
           <>
             <h1 className={styles.title}>Not on the list yet</h1>
-            <p className={styles.lede}>
+            <p className={styles.note}>
               <strong>{email}</strong> isn&apos;t on our private beta list. Want to join the waitlist?
             </p>
-            <div className={styles.actions}>
-              {errorMessage}
-              <EmberButton type="button" wide onClick={handleJoinWaitlist} busy={loading}>
-                {loading ? "Joining..." : "Join waitlist"}
-              </EmberButton>
-              <button type="button" onClick={resetForm} className={styles.quiet}>
-                Try a different email
-              </button>
-            </div>
+            {errorMessage}
+            <SmolderButton type="button" onClick={handleJoinWaitlist} busy={loading}>
+              {loading ? "Joining..." : "Join waitlist"}
+            </SmolderButton>
+            <button type="button" onClick={resetForm} className={styles.quiet}>
+              Try a different email
+            </button>
           </>
         )}
 
         {view === "waitlist-joined" && (
           <>
             <h1 className={styles.title}>Chat soon</h1>
-            <p className={styles.lede}>
+            <p className={styles.note}>
               We&apos;ll notify <strong>{email}</strong> when you get access. Thanks for your interest in Hearth.
             </p>
-            <div className={styles.actions}>
-              <button type="button" onClick={resetForm} className={styles.quiet}>
-                Back to sign in
-              </button>
-            </div>
+            <button type="button" onClick={resetForm} className={styles.quiet}>
+              Back to sign in
+            </button>
           </>
         )}
-      </HearthStage>
+      </HearthRoom>
     </>
   );
 }

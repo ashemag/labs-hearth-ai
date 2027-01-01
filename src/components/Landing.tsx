@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AuthHandler from "@/components/AuthHandler";
-import EmberButton from "@/components/hearth/EmberButton";
-import HearthStage from "@/components/hearth/HearthStage";
-import { igniteHearth } from "@/components/hearth/hearthField";
+import HearthRoom from "@/components/hearth/HearthRoom";
+import SmolderButton from "@/components/hearth/SmolderButton";
 import styles from "@/components/hearth/hearth.module.css";
 
 export default function Landing() {
@@ -17,7 +16,6 @@ export default function Landing() {
   }, [router]);
 
   const handleSignIn = async () => {
-    igniteHearth();
     setSigningIn(true);
 
     const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
@@ -34,21 +32,17 @@ export default function Landing() {
         // fall through to the sign-in page
       }
     }
-    // Client-side navigation keeps the network running across the two pages
     router.push('/sign-in');
   };
 
   return (
-    <HearthStage step="landing">
+    <HearthRoom wide caption="Relational Intelligence">
       {/* Handle auth redirects from magic links */}
       <AuthHandler />
       <h1 className={styles.title}>Your Second Brain for Your People</h1>
-      <p className={styles.lede}>Relational Intelligence</p>
-      <div className={styles.actions}>
-        <EmberButton onClick={handleSignIn} busy={signingIn}>
-          {signingIn ? "Kindling..." : "Play with Fire"}
-        </EmberButton>
-      </div>
-    </HearthStage>
+      <SmolderButton onClick={handleSignIn} busy={signingIn}>
+        {signingIn ? "Kindling..." : "Play with Fire"}
+      </SmolderButton>
+    </HearthRoom>
   );
 }
