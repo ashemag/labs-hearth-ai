@@ -7,7 +7,7 @@ import { linkProgram } from "./webgl";
 import styles from "./hearth.module.css";
 
 const TRAIL_SCALE = 0.5; // the trail is soft, so half resolution is enough
-const FADE_SECONDS = 5; // after this much stillness nothing is left to draw
+const FADE_SECONDS = 4; // longer than the deepest groove takes to heal
 
 /** The pointer presses a faint warm groove into the paper, which smolders for a
  *  moment and then heals. Purely decorative: without WebGL it is simply absent. */
@@ -70,7 +70,7 @@ function trackImprint(canvas: HTMLCanvasElement) {
   let th = 0;
   let raf = 0;
   let last = 0;
-  let movedAt = 0;
+  let healed = 0; // seconds of fading drawn since the last move, not clock time
   let from: [number, number] | null = null;
   let to: [number, number] | null = null;
 
@@ -91,6 +91,7 @@ function trackImprint(canvas: HTMLCanvasElement) {
   const frame = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    healed += dt;
 
     // press the newest stretch of the path into the trail, and let the rest heal
     gl.useProgram(trail);
@@ -118,16 +119,16 @@ function trackImprint(canvas: HTMLCanvasElement) {
     gl.uniform1f(at.dpr, dpr);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    raf = now - movedAt < FADE_SECONDS * 1000 ? requestAnimationFrame(frame) : 0;
+    raf = healed < FADE_SECONDS ? requestAnimationFrame(frame) : 0;
   };
 
   const onMove = (e: PointerEvent) => {
     const box = canvas.getBoundingClientRect();
     to = [e.clientX - box.left, box.bottom - e.clientY];
     from = from ?? to;
-    movedAt = performance.now();
+    healed = 0;
     if (!raf) {
-      last = movedAt;
+      last = performance.now();
       raf = requestAnimationFrame(frame);
     }
   };
