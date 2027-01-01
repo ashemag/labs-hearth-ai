@@ -97,7 +97,7 @@ export default function ListTabs({
                                     if (e.key === "Escape") setRenamingListId(null);
                                 }}
                                 onBlur={() => handleRenameList(list.id, renameListValue)}
-                                className="w-40 shrink-0 border-b border-warm-400 bg-transparent text-[17px] font-medium tracking-[-0.015em] text-warm-950 outline-none"
+                                className="w-40 shrink-0 border-b border-warm-400 bg-transparent text-sm font-medium tracking-[-0.01em] text-warm-950 outline-none"
                             />
                         );
                     }
@@ -112,7 +112,7 @@ export default function ListTabs({
                                     setListContextMenu({ x: e.clientX, y: e.clientY, listId: list.id });
                                 })}
                                 className={cn(
-                                    "whitespace-nowrap rounded py-1 text-[17px] font-medium tracking-[-0.015em] transition-colors",
+                                    "whitespace-nowrap rounded py-1 text-sm font-medium tracking-[-0.01em] transition-colors",
                                     focusRing,
                                     isActive ? "text-warm-950" : "text-warm-600 hover:text-warm-900"
                                 )}
