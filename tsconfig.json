@@ -40,6 +40,8 @@
   "exclude": [
     "node_modules",
     "scripts",
-    "electron-imessage"
+    "electron-imessage",
+    "sites/model-x",
+    "sites/anatomy-studio"
   ]
 }

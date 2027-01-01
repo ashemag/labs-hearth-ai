@@ -10,14 +10,51 @@ npm run dev
 
 The web app runs at [http://localhost:3000](http://localhost:3000).
 
-Useful checks:
+Run these checks before shipping changes.
 
 ```bash
 npm run build
 npm run lint
+npm run test:auth
 ```
 
 `npm run build` currently skips linting through `next.config.js` while existing lint debt is cleaned up.
+
+## Authentication
+
+Hearth uses invite-only Supabase email sign-in. Set the Supabase URL, public key,
+service role key, `NEXT_PUBLIC_APP_URL`, and `RESEND_API_KEY` in `.env.local`
+using `.env.example` as a guide. Keep the service role and Resend keys server-side.
+Use the deployed HTTPS origin for `NEXT_PUBLIC_APP_URL` in production. The local
+development server uses its current loopback origin.
+
+- Apply the existing Supabase migrations for `allowlist`, `waitlist`,
+  `user_payments`, and their row-level security policies. Store invited email
+  addresses in lowercase. Joining the waitlist does not grant access.
+- `POST /api/auth/magic-link` checks the invitation and sends a one-time link
+  through Resend. The web callback exchanges a token hash or PKCE code for a
+  cookie session. Native clients can request the exact `/auth/electron-callback`
+  or `/auth/ios-callback` URL on the app origin. Register both native URLs in
+  Supabase Auth redirect settings when using those clients.
+- `src/middleware.ts` refreshes sessions and routes visitors to sign-in,
+  onboarding, or the Rolodex. Private API handlers use `withUser` independently.
+  Both call `getAccess` in `src/server/auth/access.ts`. Authorization uses the
+  verified user and reads invitations and payments with that user's database permissions.
+- `withUser` requires a completed payment by default. Only checkout uses
+  `{ requirePayment: false }`. Electron sync endpoints opt in to
+  `{ allowBearer: true }`. API failures distinguish missing login (401),
+  missing invitation (403), unpaid access (402), and lookup failures (503).
+- Signing out ends the current session. Other devices stay signed in.
+
+For local development, use `npm run dev -- --hostname 127.0.0.1` with a test
+Supabase project. To enable the landing page sign-in shortcut and simulator
+token endpoint, set `DEV_EMAIL` to an already invited address. Visit `/sign-in`
+to try the email flow directly. Development shortcuts are disabled in production.
+The auth tests use mocked services and require no credentials.
+
+The email throttle is per process. A deployment with multiple instances needs
+a shared rate limiter to enforce a single quota across them. The private beta
+UI intentionally distinguishes an uninvited address from an invited one.
 
 ## Repo Layout
 

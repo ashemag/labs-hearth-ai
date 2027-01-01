@@ -163,14 +163,6 @@ export interface DiscoveryResult {
     topInteractions: DiscoveryInteraction[];
 }
 
-export interface UserProfile {
-    id: string;
-    email: string;
-    avatarUrl: string | null;
-    fullName: string | null;
-    customAvatarUrl: string | null;
-}
-
 export interface ParsedLinkedInProfile {
     headline: string | null;
     location: string | null;

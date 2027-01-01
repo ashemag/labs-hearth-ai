@@ -30,7 +30,8 @@ import {
     RefreshCw,
     Hash,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { loadCurrentUser, type CurrentUser } from "@/features/auth/current-user";
+import { toast } from "sonner";
 import { smartCropImageToSquare } from "@/lib/smart-image-crop";
 
 type SettingsTab = "profile" | "ai" | "slack" | "imessage" | "calendar";
@@ -106,7 +107,7 @@ function SettingsPageContent() {
     const [unmatched, setUnmatched] = useState<UnmatchedHandle[]>([]);
     const [contacts, setContacts] = useState<RolodexContact[]>([]);
     const [loading, setLoading] = useState(true);
-    const [user, setUser] = useState<{ email?: string; fullName?: string; avatarUrl?: string | null; customAvatarUrl?: string | null } | null>(null);
+    const [user, setUser] = useState<CurrentUser | null>(null);
     const userAvatarUrls = useMemo(
         () => [user?.customAvatarUrl, user?.avatarUrl].filter(Boolean) as string[],
         [user?.avatarUrl, user?.customAvatarUrl]
@@ -600,49 +601,30 @@ function SettingsPageContent() {
     };
 
     useEffect(() => {
-        const supabase = createClient();
-        supabase.auth.getUser().then(async ({ data }) => {
-            if (data.user) {
-                // Fetch custom profile avatar
-                let customAvatarUrl: string | null = null;
-                try {
-                    const profileRes = await fetch("/api/user/profile", { credentials: "include" });
-                    if (profileRes.ok) {
-                        const { profile } = await profileRes.json();
-                        customAvatarUrl = profile?.avatar_url || null;
-                        // Seed linked emails with auth email + any saved ones
-                        const saved = profile?.linked_emails || [];
-                        const authEmail = data.user.email?.toLowerCase().trim();
-                        if (authEmail && !saved.includes(authEmail)) {
-                            const withAuth = [authEmail, ...saved];
-                            setLinkedEmails(withAuth);
-                            // Persist
-                            fetch("/api/user/profile", {
-                                method: "PATCH",
-                                headers: { "Content-Type": "application/json" },
-                                credentials: "include",
-                                body: JSON.stringify({ linked_emails: withAuth }),
-                            }).catch(() => {});
-                        } else {
-                            setLinkedEmails(saved);
-                        }
-                    }
-                } catch (e) {
-                    console.error("Error fetching user profile:", e);
-                }
-
-                setUser({
-                    email: data.user.email,
-                    fullName: data.user.user_metadata?.full_name,
-                    avatarUrl: data.user.user_metadata?.avatar_url || data.user.user_metadata?.picture || null,
-                    customAvatarUrl,
-                });
+        const controller = new AbortController();
+        loadCurrentUser(controller.signal).then(({ user, profile }) => {
+            setUser(user);
+            const saved = profile?.linked_emails || [];
+            const authEmail = user.email.toLowerCase().trim();
+            if (authEmail && !saved.includes(authEmail)) {
+                const linkedEmails = [authEmail, ...saved];
+                setLinkedEmails(linkedEmails);
+                fetch("/api/user/profile", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ linked_emails: linkedEmails }),
+                }).catch(() => {});
+            } else {
+                setLinkedEmails(saved);
             }
+        }).catch(() => {
+            if (!controller.signal.aborted) toast.error("Could not load your profile. Please reload the page.");
         });
         fetchData();
         fetchAiSettings();
         fetchCalendarData();
         fetchSlackData();
+        return () => controller.abort();
     }, [fetchData, fetchAiSettings, fetchCalendarData, fetchSlackData]);
 
     // Close dropdown on outside click

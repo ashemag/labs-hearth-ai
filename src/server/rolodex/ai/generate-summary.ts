@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { NextResponse } from "next/server";
+import { withUser } from "@/server/api/route";
 import { decrypt } from "@/lib/crypto";
 import { generateEmbedding, formatEmbeddingForSupabase } from "@/lib/embeddings";
 import Anthropic from "@anthropic-ai/sdk";
@@ -23,22 +23,12 @@ Do NOT include greetings, sign-offs, or filler. Just the substance about the con
 
 If the contact didn't share anything notable (the conversation is mostly the user talking, or just "ok", "thanks", emojis), respond with exactly: SKIP`;
 
-export async function POST(
-    req: NextRequest,
-    { params }: { params: Promise<{ id: string }> }
-) {
-    const { id } = await params;
+export const POST = withUser<{ id: string }>(async (_req, { supabase, user }, { params }) => {
+    const { id } = params;
     const peopleId = parseInt(id, 10);
 
     if (isNaN(peopleId)) {
         return NextResponse.json({ error: "Invalid contact ID" }, { status: 400 });
-    }
-
-    const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     // Get user's AI settings
@@ -157,7 +147,7 @@ export async function POST(
             error: err instanceof Error ? err.message : "Unknown error"
         });
     }
-}
+});
 
 async function generateConversationSummary(
     apiKey: string,

@@ -1,31 +1,17 @@
-import { createClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getLocalOrigin } from "@/server/auth/links";
 import { NextResponse } from "next/server";
 
 export async function GET(request: Request) {
   // Only allow in development or with a secret key
   const url = new URL(request.url);
   const secret = url.searchParams.get("secret");
-  const isLocalhost = url.hostname === "localhost" || url.hostname === "127.0.0.1";
-
-  if (!isLocalhost && secret !== process.env.SETUP_DB_SECRET) {
+  const setupSecret = process.env.SETUP_DB_SECRET;
+  if (!getLocalOrigin(request) && (!setupSecret || secret !== setupSecret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-  if (!supabaseUrl || !supabaseServiceKey) {
-    return NextResponse.json({ error: "Missing Supabase credentials" }, { status: 500 });
-  }
-
-  // Create admin client with service role key
-  const supabase = createClient(supabaseUrl, supabaseServiceKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false
-    }
-  });
-
+  const supabase = createAdminClient();
   const results: string[] = [];
 
   try {

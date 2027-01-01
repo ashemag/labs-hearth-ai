@@ -1,16 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { NextResponse } from "next/server";
+import { withUser } from "@/server/api/route";
 import { buildPrivateMediaUrl } from "@/lib/storage-urls";
 
 // GET - Fetch unmatched iMessage handles (grouped by handle_id)
-export async function GET() {
-    const supabase = await createClient();
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+export const GET = withUser(async (_req, { supabase, user }) => {
     try {
         // Get all messages where people_id is null, grouped by handle_id
         const { data: messages, error } = await supabase
@@ -84,7 +77,7 @@ export async function GET() {
         console.error("[iMessage Unmatched] Error:", error);
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-}
+});
 
 // Helper: upload base64 image to Supabase Storage and return public URL
 async function uploadContactImage(
@@ -252,14 +245,7 @@ async function linkHandleToContact(
 }
 
 // PATCH - Link an unmatched handle to an existing Rolodex contact
-export async function PATCH(req: NextRequest) {
-    const supabase = await createClient();
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+export const PATCH = withUser(async (req, { supabase, user }) => {
     try {
         const { handle_id, people_id, image_base64 } = await req.json();
 
@@ -279,17 +265,10 @@ export async function PATCH(req: NextRequest) {
         }
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-}
+});
 
 // POST - Create a new Rolodex contact from an unmatched handle and link it
-export async function POST(req: NextRequest) {
-    const supabase = await createClient();
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+export const POST = withUser(async (req, { supabase, user }) => {
     try {
         const { handle_id, name, image_base64 } = await req.json();
 
@@ -342,4 +321,4 @@ export async function POST(req: NextRequest) {
         console.error("[iMessage Unmatched] Error:", error);
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-}
+});

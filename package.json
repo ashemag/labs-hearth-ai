@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test:auth": "tsx --test tests/auth/*.test.ts",
     "video:onboarding": "remotion render remotion/index.ts OnboardingTour public/onboarding-tour.mp4",
     "types:contentful": "export $(cat .env | awk '!/^\\s*#/' | awk '!/^\\s*$/'); cf-content-types-generator --spaceId $CONTENTFUL_SPACE_ID --token $CONTENTFUL_MANAGEMENT_TOKEN -o contentful/ -X"
   },
@@ -87,6 +88,7 @@
     "raw-loader": "^4.0.2",
     "supabase": "^2.72.7",
     "tailwindcss": "3.3.3",
+    "tsx": "4.23.18",
     "typescript": "5.9.3"
   }
 }

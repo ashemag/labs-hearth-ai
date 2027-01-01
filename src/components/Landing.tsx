@@ -4,30 +4,28 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import Image from "next/image";
 import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
-import AuthHandler from "@/components/AuthHandler";
 import LandingBackgroundFX from "@/components/LandingBackgroundFX";
 
 export default function Landing() {
   const [signingIn, setSigningIn] = useState(false);
 
   const handleSignIn = async () => {
-    const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-
-    if (isLocalhost) {
-      // Auto sign-in for localhost
+    if (process.env.NODE_ENV === "development" && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
       setSigningIn(true);
       try {
-        const response = await fetch('/api/auth/dev-login', { method: 'POST' });
-        const data = await response.json();
-        if (data.url) {
-          window.location.href = data.url;
+        const response = await fetch("/api/auth/dev-login", { method: "POST" });
+        if (response.ok) {
+          const { url } = await response.json();
+          if (url) {
+            window.location.assign(url);
+            return;
+          }
         }
       } catch {
-        window.location.href = '/sign-in';
+        // Continue to email sign-in if the local shortcut isn't available.
       }
-    } else {
-      window.location.href = '/sign-in';
     }
+    window.location.assign("/sign-in");
   };
 
   return (
@@ -38,9 +36,6 @@ export default function Landing() {
           "radial-gradient(120% 120% at 50% 42%, #ffffff 0%, #f5f5f3 100%)",
       }}
     >
-      {/* Handle auth redirects from magic links */}
-      <AuthHandler />
-
       {/* Carved-in animated network graph background */}
       <LandingBackgroundFX />
 

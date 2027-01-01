@@ -1,39 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { NextResponse } from "next/server";
+import { withUser } from "@/server/api/route";
 
 // GET - Get last sync timestamp for incremental syncing
-export async function GET(req: NextRequest) {
-    // Check for Bearer token auth (from Electron app)
-    const authHeader = req.headers.get('Authorization');
-    let user;
-    let supabase;
-    
-    if (authHeader?.startsWith('Bearer ')) {
-        const token = authHeader.slice(7);
-        supabase = createSupabaseClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-            {
-                global: {
-                    headers: { Authorization: `Bearer ${token}` }
-                }
-            }
-        );
-        const { data, error } = await supabase.auth.getUser(token);
-        if (error || !data.user) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-        user = data.user;
-    } else {
-        supabase = await createClient();
-        const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
-        if (authError || !cookieUser) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-        user = cookieUser;
-    }
-
+export const GET = withUser(async (_req, { supabase, user }) => {
     // Get the maximum imessage_id (ROWID) from this user's synced messages
     // Since imessage_id is TEXT, we need to fetch and find max in JS
     const { data, error } = await supabase
@@ -56,7 +25,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
         lastMessageId: maxId
     });
-}
+}, { allowBearer: true });
 
 interface MessageData {
     message_id: number;
@@ -133,40 +102,7 @@ function fuzzyNameMatch(name1: string | null, name2: string): number {
 }
 
 // POST - Sync iMessages to contacts
-export async function POST(req: NextRequest) {
-    // Check for Bearer token auth (from Electron app)
-    const authHeader = req.headers.get('Authorization');
-    let user;
-    let supabase;
-    
-    if (authHeader?.startsWith('Bearer ')) {
-        const token = authHeader.slice(7);
-        // Create a client with the provided access token
-        supabase = createSupabaseClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-            {
-                global: {
-                    headers: { Authorization: `Bearer ${token}` }
-                }
-            }
-        );
-        const { data, error } = await supabase.auth.getUser(token);
-        if (error || !data.user) {
-            console.error("[iMessage Sync] Bearer token auth failed:", error);
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-        user = data.user;
-    } else {
-        // Fall back to cookie-based auth
-        supabase = await createClient();
-        const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
-        if (authError || !cookieUser) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-        user = cookieUser;
-    }
-
+export const POST = withUser(async (req, { supabase, user }) => {
     try {
         const body: SyncRequest = await req.json();
         const { messages } = body;
@@ -389,36 +325,11 @@ export async function POST(req: NextRequest) {
         console.error("[iMessage Sync] Error:", error);
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-}
+}, { allowBearer: true });
 
 // PATCH - Backfill people_contact_info from already-synced iMessages
 // Re-runs matching for contacts that have iMessages but no contact_info entry
-export async function PATCH(req: NextRequest) {
-    const authHeader = req.headers.get('Authorization');
-    let user;
-    let supabase;
-
-    if (authHeader?.startsWith('Bearer ')) {
-        const token = authHeader.slice(7);
-        supabase = createSupabaseClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-            { global: { headers: { Authorization: `Bearer ${token}` } } }
-        );
-        const { data, error } = await supabase.auth.getUser(token);
-        if (error || !data.user) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-        user = data.user;
-    } else {
-        supabase = await createClient();
-        const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
-        if (authError || !cookieUser) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-        user = cookieUser;
-    }
-
+export const PATCH = withUser(async (_req, { supabase, user }) => {
     try {
         // Get all distinct handle_ids that are matched to a contact (people_id not null)
         const { data: matchedHandles, error: handlesError } = await supabase
@@ -483,4 +394,4 @@ export async function PATCH(req: NextRequest) {
         console.error("[iMessage Sync] Backfill error:", error);
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-}
+}, { allowBearer: true });

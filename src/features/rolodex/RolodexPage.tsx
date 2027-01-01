@@ -9,7 +9,6 @@
 "use client";
 
 import { useState, useCallback, useRef, useMemo, useDeferredValue, useEffect } from "react";
-import Link from "next/link";
 import Image from "next/image";
 import {
     Loader2,
@@ -37,7 +36,7 @@ import {
     ImagePlus,
     ThumbsDown,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { SignOutButton } from "@/features/auth/SignOutButton";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/Sheet";
 import ContributionsGrid from "@/components/ContributionsGrid";
 import ChatWidget from "@/components/ChatWidget";
@@ -1800,14 +1799,14 @@ export default function RolodexPage() {
         return (
             <div className="h-screen bg-white dark:bg-black flex flex-col items-center justify-center gap-4 px-6 text-center">
                 <p className="text-sm text-gray-500 dark:text-gray-400">
-                    Your session expired.
+                    We couldn’t load your account.
                 </p>
-                <Link
-                    href="/sign-in"
+                <button
+                    onClick={() => window.location.reload()}
                     className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100"
                 >
-                    Sign in again
-                </Link>
+                    Try again
+                </button>
             </div>
         );
     }
@@ -2740,17 +2739,13 @@ export default function RolodexPage() {
 
                                     {/* Sign Out */}
                                     <div className="px-2 py-1 border-t border-gray-100 dark:border-gray-800">
-                                        <button
-                                            onClick={async () => {
-                                                const supabase = createClient();
-                                                await supabase.auth.signOut();
-                                                window.location.href = "/";
-                                            }}
+                                        <SignOutButton
+                                            destination="/"
                                             className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg transition-colors"
                                         >
                                             <LogOut className="h-4 w-4" />
                                             Sign out
-                                        </button>
+                                        </SignOutButton>
                                     </div>
                                 </div>
                             )}

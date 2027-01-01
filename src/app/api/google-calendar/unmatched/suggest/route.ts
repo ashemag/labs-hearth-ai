@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { withUser } from "@/server/api/route";
 import OpenAI from "openai";
 
 const openai = new OpenAI({
@@ -21,14 +21,7 @@ interface MatchSuggestion {
 }
 
 // POST - Use LLM to suggest matches for all unmatched calendar attendees
-export async function POST() {
-    const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+export const POST = withUser(async (_req, { supabase, user }) => {
     if (!process.env.OPENAI_API_KEY) {
         return NextResponse.json({ error: "OpenAI not configured" }, { status: 500 });
     }
@@ -256,4 +249,4 @@ Propose matches for each unmatched attendee. Return only a JSON array.`;
             error: err instanceof Error ? err.message : "Failed to generate suggestions",
         }, { status: 500 });
     }
-}
+});

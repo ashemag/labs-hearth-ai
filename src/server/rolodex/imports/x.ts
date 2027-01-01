@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { NextResponse } from "next/server";
+import { withUser } from "@/server/api/route";
 import { normalizeLocation } from "@/lib/location/normalize";
 import { generateEmbedding, formatEmbeddingForSupabase } from "@/lib/embeddings";
 import { downloadAndStoreContactProfileImage } from "@/lib/profile-image-import";
@@ -21,15 +21,7 @@ interface XProfileData {
 }
 
 // POST - Import or enrich a contact from X/Twitter
-export async function POST(req: NextRequest) {
-    const supabase = await createClient();
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+export const POST = withUser(async (req, { supabase, user }) => {
     try {
         const body: XProfileData = await req.json();
         const { username, name, bio, location: rawLocation, website, profileImageUrl, pinnedTweet, note: userNote } = body;
@@ -364,7 +356,7 @@ export async function POST(req: NextRequest) {
         console.error("[X Import] Error:", error);
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-}
+});
 
 /**
  * Build a formatted note from X data - only pinned tweet

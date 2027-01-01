@@ -1,11 +1,13 @@
 import axios from "axios";
-import { NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
+import { ApiError, apiError, readJsonObject } from "@/server/api/route";
+import { parseEmail } from "@/server/auth/email";
 import { notifyError, notifySlack } from "@/lib/slack/notify";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type WaitlistValues = {
   name?: string;
-  email?: string;
+  email: string;
   twitterUrl?: string;
   linkedinUrl?: string;
   why?: string;
@@ -49,12 +51,7 @@ function getWaitlistEndpoint() {
   }
 }
 
-async function saveWaitlistFallback(values: WaitlistValues) {
-  const email = values.email?.trim().toLowerCase();
-  if (!email) {
-    throw new Error("Email is required");
-  }
-
+async function saveWaitlistFallback(email: string) {
   const supabase = createAdminClient();
   const { error } = await supabase.from("waitlist").insert({ email });
 
@@ -65,18 +62,18 @@ async function saveWaitlistFallback(values: WaitlistValues) {
   return { message: "You're on the waitlist." };
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const values = (await request.json()) as WaitlistValues;
+    const body = await readJsonObject(request);
+    const values: WaitlistValues = { ...body, email: parseEmail(body.email) };
     const processedValues = {
       name: values.name,
       email: values.email,
       twitter_url: values.twitterUrl,
       linkedin_url: values.linkedinUrl,
-      why: values?.why,
-      role: values?.role,
+      why: values.why,
+      role: values.role,
       company: values.company,
-     
     };
     const waitlistEndpoint = getWaitlistEndpoint();
     const data = waitlistEndpoint
@@ -85,22 +82,14 @@ export async function POST(request: Request) {
             headers: { "X-API-Key": process.env.CLOUDRUN_API_TOKEN },
           })
         ).data
-      : await saveWaitlistFallback(values);
+      : await saveWaitlistFallback(values.email);
 
     notifySlack(formatWaitlistSlackMessage(values)).catch(() => {});
-    
+
     return NextResponse.json({ data });
   } catch (error: unknown) {
-    if (error instanceof Error) {
-      console.error(error.message);
-      notifyError("/api/waitlist", "Failed to submit waitlist signup", error.message).catch(() => {});
-      return new Response(error.message, {
-        status: 500,
-      });
-    }
-    notifyError("/api/waitlist", "Failed to submit waitlist signup", "Unknown error").catch(() => {});
-    return new Response("Unknown error", {
-      status: 500,
-    });
+    if (error instanceof ApiError) return apiError(error.message, error.status);
+    notifyError("/api/waitlist", "Failed to submit waitlist signup").catch(() => {});
+    return apiError("Could not join the waitlist. Please try again.", 502);
   }
 }

@@ -1,16 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { NextResponse } from "next/server";
+import { withUser } from "@/server/api/route";
 
 // POST - Extract compliment text from a screenshot using GPT-4o Vision
-export async function POST(req: NextRequest) {
-    const supabase = await createClient();
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+export const POST = withUser(async (req) => {
     try {
         const formData = await req.formData();
         const imageFile = formData.get("image") as File | null;
@@ -116,4 +108,4 @@ Only return valid JSON. If no clear compliment exists, return {"compliments": []
         console.error("[Compliment Extract] Error:", error);
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-}
+});
