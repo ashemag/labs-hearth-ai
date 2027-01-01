@@ -2,20 +2,10 @@
 
 import { ArrowRight, LogOut } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import HearthLogo from "@/components/HearthLogo";
-import { createClient } from "@/lib/supabase/client";
+import { SignOutButton } from "@/features/auth/SignOutButton";
 
 export default function OnboardingPage() {
-    const router = useRouter();
-
-    const handleSignOut = async () => {
-        const supabase = createClient();
-        await supabase.auth.signOut();
-        router.push("/sign-in");
-        router.refresh();
-    };
-
     return (
         <main className="relative min-h-screen overflow-hidden bg-[#fdfcfb] text-brand-purple">
             {/* Ambient brand washes */}
@@ -25,13 +15,12 @@ export default function OnboardingPage() {
                 <div className="absolute -bottom-40 left-[-220px] h-[420px] w-[560px] rounded-full bg-[radial-gradient(closest-side,rgba(167,113,95,0.05),transparent)]" />
             </div>
 
-            <button
-                onClick={handleSignOut}
+            <SignOutButton
                 className="absolute right-4 top-4 z-20 inline-flex h-9 items-center gap-2 rounded-full px-4 text-xs text-brand-purple-light transition-colors hover:bg-brand-purple-lighter/40 hover:text-brand-purple sm:right-8 sm:top-6"
             >
                 <LogOut className="h-3.5 w-3.5" />
                 Use a different email
-            </button>
+            </SignOutButton>
 
             <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col justify-center px-5 py-16 sm:px-8">
                 <div className="mb-10 flex flex-col items-center gap-3">

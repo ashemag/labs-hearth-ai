@@ -1,5 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Keep local auth redirects on the host that owns the browser's cookies.
+  // Next otherwise rewrites 127.0.0.1 to localhost in middleware.
+  skipMiddlewareUrlNormalize: process.env.NODE_ENV === "development",
   eslint: {
     // TODO: Fix existing ESLint errors then set to false
     ignoreDuringBuilds: true,

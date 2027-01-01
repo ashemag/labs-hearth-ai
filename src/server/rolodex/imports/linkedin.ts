@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { NextResponse } from "next/server";
+import { withUser } from "@/server/api/route";
 import { normalizeLocation } from "@/lib/location/normalize";
 import { generateEmbedding, formatEmbeddingForSupabase } from "@/lib/embeddings";
 import { buildPrivateMediaUrl } from "@/lib/storage-urls";
@@ -28,15 +28,7 @@ interface LinkedInProfileData {
 }
 
 // POST - Import or enrich a contact from LinkedIn
-export async function POST(req: NextRequest) {
-    const supabase = await createClient();
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+export const POST = withUser(async (req, { supabase, user }) => {
     try {
         const body: LinkedInProfileData = await req.json();
         const { linkedinUrl, name, headline, location: rawLocation, profileImageUrl, about, experience, education, note: userNote } = body;
@@ -334,7 +326,7 @@ export async function POST(req: NextRequest) {
         console.error("[LinkedIn Import] Error:", error);
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-}
+});
 
 /**
  * Build a formatted note from LinkedIn data

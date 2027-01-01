@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { User } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/server";
+import { createBearerClient, createClient } from "@/lib/supabase/server";
+import { getAccess } from "@/server/auth/access";
 
 export type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -21,7 +22,7 @@ export class ApiError extends Error {
 }
 
 export function apiError(message: string, status: number, body?: Record<string, unknown>) {
-    return NextResponse.json(body || { error: message }, { status });
+    return NextResponse.json(body || { error: message }, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
 export function badRequest(message: string): never {
@@ -32,19 +33,50 @@ export function serverError(message: string): never {
     throw new ApiError(message, 500);
 }
 
-export function withUser(
-    handler: (req: NextRequest, ctx: AuthenticatedRouteContext) => Promise<NextResponse>
-) {
-    return async function authenticatedRoute(req: NextRequest) {
-        const supabase = await createClient();
-        const { data: { user }, error } = await supabase.auth.getUser();
+type RouteParams = Record<string, string | string[]>;
 
-        if (error || !user) {
+interface RouteAccessOptions {
+    requirePayment?: boolean;
+    allowBearer?: boolean;
+    unauthorizedRedirect?: "/sign-in";
+}
+
+const accessErrors = {
+    anonymous: ["Unauthorized", 401],
+    forbidden: ["Forbidden", 403],
+    unpaid: ["Payment required", 402],
+    unavailable: ["Could not verify account access. Please try again.", 503],
+} as const;
+
+export function withUser<Params extends RouteParams = RouteParams>(
+    handler: (
+        req: NextRequest,
+        ctx: AuthenticatedRouteContext,
+        route: { params: Params }
+    ) => Promise<NextResponse>,
+    { requirePayment = true, allowBearer = false, unauthorizedRedirect }: RouteAccessOptions = {}
+) {
+    return async function authenticatedRoute(req: NextRequest, route: { params: Params }) {
+        const authorization = allowBearer ? req.headers.get("authorization") : null;
+        const token = authorization?.match(/^Bearer ([^\s]+)$/i)?.[1];
+        if (authorization !== null && !token) {
             return apiError("Unauthorized", 401);
         }
 
+        const supabase = token ? createBearerClient(token) : await createClient();
+        const access = await getAccess(supabase, { token, requirePayment });
+        if (access.status !== "authorized") {
+            if (unauthorizedRedirect && access.status === "anonymous") {
+                return NextResponse.redirect(new URL(unauthorizedRedirect, req.url));
+            }
+            const [message, status] = accessErrors[access.status];
+            return apiError(message, status);
+        }
+
         try {
-            return await handler(req, { supabase, user });
+            const response = await handler(req, { supabase, user: access.user }, route);
+            response.headers.set("Cache-Control", "private, no-store");
+            return response;
         } catch (error) {
             if (error instanceof ApiError) {
                 return apiError(error.message, error.status, error.body);

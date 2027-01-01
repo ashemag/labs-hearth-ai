@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import HearthLogo from "@/components/HearthLogo";
+import { SignOutButton } from "@/features/auth/SignOutButton";
 import { loadStripe } from "@stripe/stripe-js";
 import {
     Elements,
@@ -484,17 +485,11 @@ export default function PaymentPage() {
     return (
         <div className="min-h-screen flex items-center justify-center bg-white py-12 relative">
             {/* Sign out option - top right */}
-            <button
-                onClick={async () => {
-                    const { createClient } = await import("@/lib/supabase/client");
-                    const supabase = createClient();
-                    await supabase.auth.signOut();
-                    window.location.href = "/sign-in";
-                }}
+            <SignOutButton
                 className="absolute top-4 right-4 sm:top-6 sm:right-8 text-xs text-gray-400 hover:text-gray-500 transition-colors cursor-pointer"
             >
                 Use a different email
-            </button>
+            </SignOutButton>
 
             <div className="w-full max-w-sm mx-auto px-6 relative z-10">
                 {/* Logo with pulsing dot */}

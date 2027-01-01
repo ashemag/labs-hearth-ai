@@ -1,35 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { NextResponse } from "next/server";
+import { withUser } from "@/server/api/route";
 import { buildPrivateMediaUrl } from "@/lib/storage-urls";
 
 // POST - Upload Apple contact images for iMessage handles (called from Electron after sync)
-export async function POST(req: NextRequest) {
-    const authHeader = req.headers.get("Authorization");
-    let user;
-    let supabase;
-
-    if (authHeader?.startsWith("Bearer ")) {
-        const token = authHeader.slice(7);
-        supabase = createSupabaseClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-            { global: { headers: { Authorization: `Bearer ${token}` } } }
-        );
-        const { data, error } = await supabase.auth.getUser(token);
-        if (error || !data.user) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-        user = data.user;
-    } else {
-        supabase = await createClient();
-        const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
-        if (authError || !cookieUser) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-        user = cookieUser;
-    }
-
+export const POST = withUser(async (req, { supabase, user }) => {
     try {
         const { images } = await req.json() as { images: Record<string, string> };
 
@@ -74,17 +48,10 @@ export async function POST(req: NextRequest) {
         console.error("[Handle Images] Error:", error);
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-}
+}, { allowBearer: true });
 
 // GET - Get image URLs for a list of handle_ids
-export async function GET(req: NextRequest) {
-    const supabase = await createClient();
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+export const GET = withUser(async (req, { supabase, user }) => {
     const handleIds = req.nextUrl.searchParams.get("handles")?.split(",") || [];
     if (handleIds.length === 0) {
         return NextResponse.json({ images: {} });
@@ -109,4 +76,4 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json({ images });
-}
+});

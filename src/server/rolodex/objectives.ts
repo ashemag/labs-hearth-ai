@@ -189,16 +189,36 @@ export async function updateObjective(
 export async function addObjectiveStage(
     supabase: ServerSupabaseClient,
     userId: string,
-    input: { objectiveId: number; name: string; color?: string }
+    input: { objectiveId: number; name: string; color?: string; insertPosition?: number }
 ) {
     const objective = await getActiveObjective(supabase, userId);
     if (objective.id !== input.objectiveId) {
         badRequest("Objective not found");
     }
 
-    const nextPosition = objective.stages.length === 0
+    const appendPosition = objective.stages.length === 0
         ? 0
         : Math.max(...objective.stages.map((stage) => stage.position)) + 1;
+    const insertPosition = input.insertPosition === undefined
+        ? appendPosition
+        : Math.min(Math.max(input.insertPosition, 0), objective.stages.length);
+
+    const stagesToShift = objective.stages
+        .filter((stage) => stage.position >= insertPosition)
+        .sort((a, b) => b.position - a.position);
+
+    for (const stage of stagesToShift) {
+        const { error: shiftError } = await supabase
+            .from("network_objective_stages")
+            .update({ position: stage.position + 1 })
+            .eq("id", stage.id)
+            .eq("user_id", userId);
+
+        if (shiftError) {
+            console.error("Error shifting objective stage:", shiftError);
+            serverError("Failed to make room for stage");
+        }
+    }
 
     const { error } = await supabase
         .from("network_objective_stages")
@@ -207,7 +227,7 @@ export async function addObjectiveStage(
             objective_id: input.objectiveId,
             name: input.name,
             color: input.color || "#a7715f",
-            position: nextPosition,
+            position: insertPosition,
         });
 
     if (error) {
@@ -240,6 +260,54 @@ export async function updateObjectiveStage(
     if (error) {
         console.error("Error updating objective stage:", error);
         serverError("Failed to update stage");
+    }
+
+    return getActiveObjective(supabase, userId);
+}
+
+export async function deleteObjectiveStage(
+    supabase: ServerSupabaseClient,
+    userId: string,
+    input: { objectiveId: number; stageId: number }
+) {
+    const objective = await getActiveObjective(supabase, userId);
+    if (objective.id !== input.objectiveId) {
+        badRequest("Objective not found");
+    }
+
+    const stageToDelete = objective.stages.find((stage) => stage.id === input.stageId);
+    if (!stageToDelete) {
+        badRequest("Stage not found");
+    }
+
+    const { error } = await supabase
+        .from("network_objective_stages")
+        .delete()
+        .eq("id", input.stageId)
+        .eq("objective_id", input.objectiveId)
+        .eq("user_id", userId);
+
+    if (error) {
+        console.error("Error deleting objective stage:", error);
+        serverError("Failed to delete stage");
+    }
+
+    const stagesToShift = objective.stages
+        .filter((stage) => stage.position > stageToDelete.position)
+        .sort((a, b) => a.position - b.position);
+
+    for (const stage of stagesToShift) {
+        const { error: shiftError } = await supabase
+            .from("network_objective_stages")
+            .update({ position: stage.position - 1 })
+            .eq("id", stage.id)
+            .eq("objective_id", input.objectiveId)
+            .eq("user_id", userId);
+
+        if (shiftError) {
+            console.error("Error compacting objective stages:", shiftError);
+            serverError("Failed to reorder stages");
+        }
     }
 
     return getActiveObjective(supabase, userId);

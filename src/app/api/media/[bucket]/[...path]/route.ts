@@ -1,6 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { NextResponse } from "next/server";
+import { withUser } from "@/server/api/route";
 
 const ALLOWED_BUCKETS = new Set(["contact-images", "user-avatars"]);
 
@@ -9,20 +8,7 @@ function canAccessPath(userId: string, path: string) {
   return ownerId === userId;
 }
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: { bucket: string; path: string[] } }
-) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+export const GET = withUser<{ bucket: string; path: string[] }>(async (_req, { supabase, user }, { params }) => {
   const { bucket, path } = params;
   const storagePath = path.join("/");
 
@@ -34,8 +20,7 @@ export async function GET(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const admin = createAdminClient();
-  const { data, error } = await admin.storage.from(bucket).createSignedUrl(storagePath, 60);
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(storagePath, 60);
 
   if (error || !data?.signedUrl) {
     console.error("Failed to create signed media URL:", error);
@@ -43,4 +28,4 @@ export async function GET(
   }
 
   return NextResponse.redirect(data.signedUrl, 302);
-}
+});

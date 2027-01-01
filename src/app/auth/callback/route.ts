@@ -1,37 +1,37 @@
-import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { authUnavailable } from "@/server/auth/access";
+import { getAppOrigin, postLoginUrl, readCredential } from "@/server/auth/links";
 
-export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
-  const code = searchParams.get("code");
-  const token_hash = searchParams.get("token_hash");
-  const type = searchParams.get("type");
-  const next = searchParams.get("next") ?? "/";
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-  const supabase = await createClient();
-
-  // Handle code-based auth (standard OAuth/magic link callback)
-  if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      return NextResponse.redirect(`${origin}${next}`);
-    }
-  }
-
-  // Handle token_hash verification (for dev login and direct verification)
-  if (token_hash && type) {
-    const { error } = await supabase.auth.verifyOtp({
-      token_hash,
-      type: type as 'magiclink' | 'email',
-    });
-    if (!error) {
-      return NextResponse.redirect(`${origin}${next}`);
-    }
-    console.error('OTP verification error:', error);
-  }
-
-  // Redirect to home page - AuthHandler will catch tokens in hash fragment if present
-  // This handles the case where Supabase uses implicit flow (tokens in hash)
-  return NextResponse.redirect(`${origin}/`);
+function redirect(url: URL) {
+  return NextResponse.redirect(url, {
+    headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
+  });
 }
 
+export async function GET(request: Request) {
+  const origin = getAppOrigin(request);
+  const params = new URL(request.url).searchParams;
+  const credential = readCredential(params);
+  const invalidLink = new URL("/sign-in?error=invalid_link", origin);
+  const unavailable = new URL("/sign-in?error=service_unavailable", origin);
+
+  if (!credential) return redirect(invalidLink);
+
+  try {
+    const { auth } = await createClient();
+    const { data, error } = "code" in credential
+      ? await auth.exchangeCodeForSession(credential.code)
+      : await auth.verifyOtp(credential);
+
+    if (authUnavailable(error)) return redirect(unavailable);
+    if (error || !data.session) return redirect(invalidLink);
+
+    return redirect(postLoginUrl(origin, params.get("next")));
+  } catch {
+    return redirect(unavailable);
+  }
+}

@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { NextResponse } from "next/server";
+import { withUser, type ServerSupabaseClient } from "@/server/api/route";
 import { decrypt } from "@/lib/crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
@@ -56,7 +56,7 @@ const MAX_TOOL_CALLS = 8;
 async function runAnthropicAgent(
     apiKey: string,
     messages: ChatMessage[],
-    supabase: Awaited<ReturnType<typeof createClient>>,
+    supabase: ServerSupabaseClient,
     userId: string
 ): Promise<string> {
     const client = new Anthropic({ apiKey });
@@ -140,7 +140,7 @@ async function runOpenAIAgent(
     apiKey: string,
     provider: string,
     messages: ChatMessage[],
-    supabase: Awaited<ReturnType<typeof createClient>>,
+    supabase: ServerSupabaseClient,
     userId: string
 ): Promise<string> {
     const baseURL = PROVIDER_BASE_URLS[provider];
@@ -218,14 +218,7 @@ async function runOpenAIAgent(
     return "I made too many tool calls trying to answer your question. Please try a more specific question.";
 }
 
-export async function POST(req: NextRequest) {
-    const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+export const POST = withUser(async (req, { supabase, user }) => {
     // Get user's AI settings
     const { data: settings } = await supabase
         .from("user_ai_settings")
@@ -268,4 +261,4 @@ export async function POST(req: NextRequest) {
         const message = err instanceof Error ? err.message : "Failed to generate response";
         return NextResponse.json({ error: message }, { status: 500 });
     }
-}
+});

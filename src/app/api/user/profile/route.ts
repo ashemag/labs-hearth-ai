@@ -3,7 +3,7 @@ import { readJsonObject, withUser } from "@/server/api/route";
 import { getUserProfile, updateUserProfile, uploadUserAvatar } from "@/server/user/profile";
 
 export const GET = withUser(async (_req, { supabase, user }) => {
-    return NextResponse.json(await getUserProfile(supabase, user.id));
+    return NextResponse.json(await getUserProfile(supabase, user));
 });
 
 // POST - Upload profile image

@@ -1,26 +1,36 @@
+import type { User } from "@supabase/supabase-js";
+import type { CurrentUser } from "@/features/auth/current-user";
 import { buildPrivateMediaUrl, normalizePrivateMediaUrl } from "@/lib/storage-urls";
 import { badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
 
 const allowedAvatarTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const maxAvatarSize = 5 * 1024 * 1024;
 
-export async function getUserProfile(supabase: ServerSupabaseClient, userId: string) {
+export async function getUserProfile(supabase: ServerSupabaseClient, user: User) {
     const { data: profile, error } = await supabase
         .from("user_profiles")
         .select("*")
-        .eq("id", userId)
-        .single();
+        .eq("id", user.id)
+        .maybeSingle();
 
-    if (error && error.code !== "PGRST116") {
+    if (error) {
         console.error("Error fetching profile:", error);
         serverError("Failed to fetch profile");
     }
 
+    const customAvatarUrl = normalizePrivateMediaUrl(profile?.avatar_url, "user-avatars");
+    const { full_name, name, avatar_url, picture } = user.user_metadata ?? {};
+    const currentUser: CurrentUser = {
+        id: user.id,
+        email: user.email || "",
+        fullName: [full_name, name].find(value => typeof value === "string" && value) || null,
+        avatarUrl: [avatar_url, picture].find(value => typeof value === "string" && value) || null,
+        customAvatarUrl,
+    };
+
     return {
-        profile: profile ? {
-            ...profile,
-            avatar_url: normalizePrivateMediaUrl(profile.avatar_url, "user-avatars"),
-        } : null,
+        user: currentUser,
+        profile: profile ? { ...profile, avatar_url: customAvatarUrl } : null,
     };
 }
 

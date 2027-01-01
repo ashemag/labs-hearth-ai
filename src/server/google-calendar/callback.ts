@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { waitUntil } from "@vercel/functions";
-import { createClient } from "@/lib/supabase/server";
+import { withUser, type ServerSupabaseClient } from "@/server/api/route";
 import { encrypt } from "@/lib/crypto";
 import { verifyOAuthState } from "@/lib/oauth-state";
 import { createCalendarWatch } from "@/server/google-calendar/watches";
@@ -23,7 +23,7 @@ interface GoogleUserInfo {
 }
 
 async function finishCalendarConnectionInBackground(
-    supabase: Awaited<ReturnType<typeof createClient>>,
+    supabase: ServerSupabaseClient,
     userId: string,
     accountId: number,
     email: string
@@ -42,7 +42,7 @@ async function finishCalendarConnectionInBackground(
 }
 
 // GET - Handle OAuth callback from Google
-export async function GET(req: NextRequest) {
+export const GET = withUser(async (req, { supabase, user }) => {
     const requestUrl = new URL(req.url);
     const { searchParams } = requestUrl;
     const code = searchParams.get("code");
@@ -65,13 +65,6 @@ export async function GET(req: NextRequest) {
     const verifiedState = verifyOAuthState(state, "google");
     if (!verifiedState) {
         return NextResponse.redirect(`${settingsUrl}&error=invalid_state`);
-    }
-
-    const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        return NextResponse.redirect(`${settingsUrl}&error=unauthorized`);
     }
 
     if (verifiedState.userId !== user.id) {
@@ -164,4 +157,4 @@ export async function GET(req: NextRequest) {
         console.error("OAuth callback error:", err);
         return NextResponse.redirect(`${settingsUrl}&error=unknown`);
     }
-}
+}, { unauthorizedRedirect: "/sign-in" });
