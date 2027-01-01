@@ -16,9 +16,6 @@ interface UseRolodexPageEffectsInput {
     showTodoNameDropdown: boolean;
     todoNameSearchRef: React.RefObject<HTMLDivElement>;
     setShowTodoNameDropdown: React.Dispatch<React.SetStateAction<boolean>>;
-    showListsDropdown: boolean;
-    listsDropdownRef: React.RefObject<HTMLDivElement>;
-    setShowListsDropdown: React.Dispatch<React.SetStateAction<boolean>>;
     showListDropdownFor: number | null;
     setShowListDropdownFor: React.Dispatch<React.SetStateAction<number | null>>;
 }
@@ -36,9 +33,6 @@ export function useRolodexPageEffects({
     showTodoNameDropdown,
     todoNameSearchRef,
     setShowTodoNameDropdown,
-    showListsDropdown,
-    listsDropdownRef,
-    setShowListsDropdown,
     showListDropdownFor,
     setShowListDropdownFor,
 }: UseRolodexPageEffectsInput) {
@@ -79,7 +73,7 @@ export function useRolodexPageEffects({
     useEffect(() => {
         const handleClick = (event: MouseEvent) => {
             const target = event.target as HTMLElement | null;
-            if (target?.closest("[data-rolodex-context-menu='true'], [data-rolodex-list-context-menu='true']")) {
+            if (target?.closest("[data-rolodex-context-menu='true'], [data-rolodex-list-context-menu='true'], [data-rolodex-menu-trigger='true']")) {
                 return;
             }
             setContextMenu(null);
@@ -119,19 +113,6 @@ export function useRolodexPageEffects({
         document.addEventListener("mousedown", handleClickOutside);
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, [setShowTodoNameDropdown, showTodoNameDropdown, todoNameSearchRef]);
-
-    useEffect(() => {
-        if (!showListsDropdown) return;
-
-        const handleClickOutside = (e: MouseEvent) => {
-            if (listsDropdownRef.current && !listsDropdownRef.current.contains(e.target as Node)) {
-                setShowListsDropdown(false);
-            }
-        };
-
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, [listsDropdownRef, setShowListsDropdown, showListsDropdown]);
 
     useEffect(() => {
         if (!showListDropdownFor) return;
