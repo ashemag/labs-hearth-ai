@@ -1,0 +1,196 @@
+/* A watercolor page with the Hearth mark painted large on it. The primary button
+   is the ember in the hearth. */
+
+.room {
+  --ink: #40200f;
+  --ink-soft: #6b4a36;
+  --ember: #a8481a;
+  --line: #f4eee2;
+  --line-typing: #3f2a20;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 40px 20px;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--ink);
+  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, sans-serif;
+  text-align: center;
+  background: #f0e8d9 url("/backgrounds/hearth-wall.webp") 50% 50% / cover;
+}
+
+/* cold-press relief over all of the paint, but under the words */
+.room::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: url("/backgrounds/watercolor-paper.webp") 0 0 / 400px;
+  mix-blend-mode: soft-light;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.imprint {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.title {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-homemade-apple), cursive;
+  font-size: 1.4375rem;
+  font-weight: 400;
+  line-height: 1.7;
+  word-spacing: 0.32em; /* the script's own word gaps nearly close up */
+  text-wrap: balance;
+}
+
+/* the painting sets the size; the words and the ember sit inside its opening */
+.hearth {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  width: 760px;
+  height: 470px;
+  margin-top: 6px;
+}
+.painting {
+  position: absolute;
+  inset: 0;
+  background: url("/backgrounds/hearth.webp") 50% 50% / 100% 100%;
+}
+
+.inside {
+  position: absolute;
+  z-index: 2;
+  top: 104px;
+  bottom: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 340px;
+}
+
+.note {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: -0.012em;
+  color: var(--ink-soft);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.note strong { font-weight: 650; color: var(--ink); }
+
+.form { width: 100%; margin-top: 30px; }
+
+/* a ruled line, like a guest book */
+.field {
+  width: 100%;
+  height: 48px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1.5px solid var(--line);
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  font-size: 1.0625rem;
+  letter-spacing: -0.008em;
+  text-align: center;
+  color: var(--ink);
+  caret-color: var(--line-typing);
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+.field::placeholder { color: #7a5a45; opacity: 1; }
+.field:focus { box-shadow: 0 1px 0 var(--line); }
+/* The field is focused on load, so darken only once there is text in it. */
+.field:focus:not(:placeholder-shown) { border-color: var(--line-typing); box-shadow: 0 1px 0 var(--line-typing); }
+.field:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  transition: background-color 99999s;
+}
+
+.error {
+  margin-top: 14px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #8c2a0c;
+  text-wrap: balance;
+}
+
+.quiet {
+  margin-top: 20px;
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-color: rgba(106, 88, 69, 0.4);
+  text-underline-offset: 4px;
+  transition: color 0.2s;
+}
+.quiet:hover { color: var(--ink); }
+.quiet:focus-visible { outline: 1.5px solid var(--ember); }
+
+/* ---- the smoldering button ---- */
+
+.smolder {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 208px;
+  height: 54px;
+  flex: none;
+  margin-top: 52px;
+  border-radius: 999px;
+  isolation: isolate;
+  cursor: pointer;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  color: #f6e9d6;
+  /* shown until, or unless, WebGL takes over */
+  background: #1b1512;
+}
+.smolder[data-lit] { background: none; }
+.smolder:disabled { cursor: default; }
+.smolder:focus-visible { outline: 1.5px solid var(--ember); outline-offset: 12px; }
+
+/* insets must match PAD in SmolderButton.tsx */
+.smolder canvas {
+  position: absolute;
+  z-index: -1;
+  top: -110px;
+  left: -50px;
+  width: calc(100% + 100px);
+  height: calc(100% + 160px);
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .hearth { width: min(372px, 100vw); height: 440px; margin-inline: -20px; }
+  .painting { background-image: url("/backgrounds/hearth-narrow.webp"); }
+  .inside { top: 84px; bottom: 62px; width: 244px; }
+}
+
+/* landscape phones */
+@media (max-height: 600px) and (min-width: 761px) {
+  .room { padding-block: 10px; }
+  .title { font-size: 1.25rem; }
+  .hearth { width: 640px; height: 335px; margin-top: 0; }
+  .inside { top: 72px; bottom: 50px; }
+  .form { margin-top: 8px; }
+  .smolder { margin-top: 28px; }
+  .quiet { margin-top: 8px; }
+}
