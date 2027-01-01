@@ -46,7 +46,7 @@ export default function ViewMenu({
     return (
         <Popover>
             <PopoverTrigger className="-ml-2.5 flex h-9 self-start sm:-mr-2.5 sm:ml-0 sm:self-auto shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-warm-600 outline-none transition-colors hover:bg-warm-100 hover:text-warm-900 focus-visible:ring-2 focus-visible:ring-brand-orange data-[state=open]:bg-warm-100 data-[state=open]:text-warm-900">
-                Group by
+                {groupMode !== "recent" && "Group by"}
                 <span className="font-medium text-warm-900">
                     {GROUP_MODES.find((mode) => mode.value === groupMode)?.label}
                 </span>

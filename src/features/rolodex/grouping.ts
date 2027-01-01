@@ -6,7 +6,7 @@ export type ActiveList = number | "all" | "curated";
 export type GroupMode = "recent" | "list" | "place" | "name";
 
 export const GROUP_MODES: { value: GroupMode; label: string }[] = [
-    { value: "recent", label: "Recent" },
+    { value: "recent", label: "Most recent" },
     { value: "list", label: "List" },
     { value: "place", label: "Place" },
     { value: "name", label: "Name" },
@@ -14,11 +14,10 @@ export const GROUP_MODES: { value: GroupMode; label: string }[] = [
 
 export interface ContactGroup {
     key: string;
-    label: string;
+    /** Null for the ungrouped list, which has no heading. */
+    label: string | null;
     contacts: Contact[];
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function getContactLocation(contact: Contact) {
     return contact.custom_location || contact.x_profile?.location || contact.linkedin_profile?.location || null;
@@ -73,23 +72,6 @@ export function getVisibleContacts({
     });
 }
 
-function groupByRecency(contacts: Contact[], now: Date): ContactGroup[] {
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const buckets = [
-        { key: "week", label: "Past week", since: today - 6 * DAY_MS },
-        { key: "month", label: "Past month", since: today - 30 * DAY_MS },
-        { key: "quarter", label: "Past three months", since: today - 91 * DAY_MS },
-        { key: "year", label: "Past year", since: today - 364 * DAY_MS },
-        { key: "older", label: "Over a year ago", since: -Infinity },
-    ].map((bucket) => ({ ...bucket, contacts: [] as Contact[] }));
-
-    contacts.forEach((contact) => {
-        const lastActivity = getLastActivity(contact);
-        buckets.find((bucket) => lastActivity >= bucket.since)?.contacts.push(contact);
-    });
-    return buckets;
-}
-
 function groupByList(contacts: Contact[], lists: RolodexList[], activeList: ActiveList): ContactGroup[] {
     const shownLists = typeof activeList === "number"
         ? lists.filter((list) => list.id === activeList)
@@ -132,7 +114,7 @@ function groupByPlace(contacts: Contact[]): ContactGroup[] {
     return [
         ...groups
             .filter((group) => group.contacts.length > 1)
-            .sort((a, b) => b.contacts.length - a.contacts.length || a.label.localeCompare(b.label)),
+            .sort((a, b) => b.contacts.length - a.contacts.length || a.label!.localeCompare(b.label!)),
         // One-person cities share a group, so the page isn't a column of single rows.
         { key: "elsewhere", label: "Elsewhere", contacts: contacts.filter((contact) => elsewhere.has(contact)) },
         { key: "no-place", label: "No place yet", contacts: unknown },
@@ -157,14 +139,13 @@ export function groupContacts(
     contacts: Contact[],
     mode: GroupMode,
     lists: RolodexList[],
-    activeList: ActiveList,
-    now = new Date()
+    activeList: ActiveList
 ): ContactGroup[] {
     const activity = new Map(contacts.map((contact) => [contact.id, getLastActivity(contact)]));
     const sorted = [...contacts].sort((a, b) => activity.get(b.id)! - activity.get(a.id)!);
     const groups = mode === "list" ? groupByList(sorted, lists, activeList)
         : mode === "place" ? groupByPlace(sorted)
             : mode === "name" ? groupByName(sorted)
-                : groupByRecency(sorted, now);
+                : [{ key: "recent", label: null, contacts: sorted }];
     return groups.filter((group) => group.contacts.length > 0);
 }

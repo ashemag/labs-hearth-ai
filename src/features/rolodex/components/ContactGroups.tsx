@@ -192,10 +192,13 @@ function ContactGroups({
                 return (
                     <section
                         key={group.key}
-                        aria-label={group.label}
-                        className="border-t border-warm-200 py-3 lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8"
+                        aria-label={group.label ?? "Everyone, most recent first"}
+                        className={cn(
+                            "border-t border-warm-200 py-3",
+                            group.label && "lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8"
+                        )}
                     >
-                        <h2 className="sticky top-[60px] z-10 -mx-3 self-start bg-white px-3 lg:mx-0 lg:px-0">
+                        {group.label && <h2 className="sticky top-[60px] z-10 -mx-3 self-start bg-white px-3 lg:mx-0 lg:px-0">
                             <button
                                 type="button"
                                 aria-expanded={!isCollapsed}
@@ -213,7 +216,7 @@ function ContactGroups({
                                     )}
                                 />
                             </button>
-                        </h2>
+                        </h2>}
                         {!isCollapsed && (
                             <ul className="min-w-0">
                                 {group.contacts.map((contact) => (
