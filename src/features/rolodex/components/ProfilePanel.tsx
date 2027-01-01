@@ -915,7 +915,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                                     <div className={`overflow-hidden rounded-xl border transition-all duration-200 ${
                                         addingNoteFor === contact.id
                                             ? "border-gray-300 bg-white shadow-sm dark:border-gray-600 dark:bg-gray-800"
-                                            : "border-gray-100 bg-warm-50/50 hover:border-gray-200 dark:border-gray-800 dark:bg-gray-800/30 dark:hover:border-gray-700"
+                                            : "border-gray-100 bg-gray-50 hover:border-gray-200 dark:border-gray-800 dark:bg-gray-800/30 dark:hover:border-gray-700"
                                     }`}>
                                         <textarea
                                             ref={noteInputRef}

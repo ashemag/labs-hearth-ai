@@ -15,7 +15,6 @@ import {
     Plus,
     X,
     Trash2,
-    Users,
     Merge,
     Pencil,
     Check,
@@ -27,9 +26,7 @@ import {
     Pin,
     PinOff,
     Eye,
-    EyeOff,
     Sparkles,
-    Command,
     LogOut,
     Palette,
     Settings,
@@ -38,24 +35,26 @@ import {
 } from "lucide-react";
 import { SignOutButton } from "@/features/auth/SignOutButton";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/Sheet";
-import ContributionsGrid from "@/components/ContributionsGrid";
 import ChatWidget from "@/components/ChatWidget";
-import type { Contact, RolodexList, ContextMenuState, DiscoveryResult, Note, NetworkObjective } from "./types";
+import SketchedHearth from "@/components/hearth/SketchedHearth";
+import type { Contact, RolodexList, ContextMenuState, DiscoveryResult, Note } from "./types";
 import CommandSearchModal from "./components/CommandSearchModal";
 import AddContactModal from "./components/AddContactModal";
 import DiscoveryPanel from "./components/DiscoveryPanel";
 import TodoSheet from "./components/TodoSheet";
 import ProfilePanel from "./components/ProfilePanel";
-import ListsSidebar from "./components/ListsSidebar";
-import ContactsTable from "./components/ContactsTable";
-import ObjectiveMomentumPanel from "./components/ObjectiveMomentumPanel";
-import { Button } from "@/components/ui/button";
+import ListTabs from "./components/ListTabs";
+import ContactGroups from "./components/ContactGroups";
+import ViewMenu from "./components/ViewMenu";
+import { GROUP_MODES, getVisibleContacts, groupContacts, type ActiveList, type GroupMode } from "./grouping";
 import { toast } from "sonner";
 import { smartCropImageToSquare } from "@/lib/smart-image-crop";
 import { useRolodexBootstrap } from "./hooks/useRolodexBootstrap";
 import { useRolodexCommandSearch } from "./hooks/useRolodexCommandSearch";
 import { useRolodexPageEffects } from "./hooks/useRolodexPageEffects";
 import { useRolodexTodos } from "./hooks/useRolodexTodos";
+
+const headerButton = "flex h-9 items-center justify-center gap-2 rounded-lg text-gray-500 outline-none transition-colors hover:bg-gray-50 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-gray-900";
 
 export default function RolodexPage() {
     const {
@@ -79,7 +78,6 @@ export default function RolodexPage() {
         fetchContacts,
     } = useRolodexBootstrap();
 
-    const [contributionsRefreshKey, setContributionsRefreshKey] = useState(0);
     const [showAddModal, setShowAddModal] = useState(false);
     const [addMode, setAddMode] = useState<"social" | "name">("social");
     const [addHandle, setAddHandle] = useState("");
@@ -106,7 +104,7 @@ export default function RolodexPage() {
     const [editLocation, setEditLocation] = useState("");
     const [editLocationLoading, setEditLocationLoading] = useState(false);
     const [locationSuggestionIndex, setLocationSuggestionIndex] = useState(0);
-    const [activeList, setActiveList] = useState<number | "all" | "curated">("curated");
+    const [activeList, setActiveList] = useState<ActiveList>("curated");
     const [showNewListInput, setShowNewListInput] = useState(false);
     const [listPickerOpen, setListPickerOpen] = useState<number | null>(null);
     const [listContextMenu, setListContextMenu] = useState<{ x: number; y: number; listId: number } | null>(null);
@@ -114,10 +112,8 @@ export default function RolodexPage() {
     const [renameListValue, setRenameListValue] = useState("");
     const [newListName, setNewListName] = useState("");
     const [creatingList, setCreatingList] = useState(false);
-    const [showListsDropdown, setShowListsDropdown] = useState(false);
     const [showListDropdownFor, setShowListDropdownFor] = useState<number | null>(null);
     const [hiddenListIds, setHiddenListIds] = useState<Set<number>>(new Set());
-    const listsDropdownRef = useRef<HTMLDivElement>(null);
     const [editingNote, setEditingNote] = useState<{ noteId: number; contactId: number } | null>(null);
     const [editNoteText, setEditNoteText] = useState("");
     const [editNoteLoading, setEditNoteLoading] = useState(false);
@@ -204,14 +200,13 @@ export default function RolodexPage() {
     const [hoveringAvatarFor, setHoveringAvatarFor] = useState<number | null>(null);
     // Hidden contacts state
     const [showHiddenContacts, setShowHiddenContacts] = useState(false);
-    const [showLastNote, setShowLastNote] = useState(() => {
-        if (typeof window !== "undefined") {
-            return localStorage.getItem("rolodex-table-show-last-note") !== "false";
-        }
-        return true;
+    const [showLastNote, setShowLastNote] = useState(() => (
+        typeof window !== "undefined" && localStorage.getItem("rolodex-rows-show-last-note") === "true"
+    ));
+    const [groupMode, setGroupMode] = useState<GroupMode>(() => {
+        const saved = typeof window !== "undefined" ? localStorage.getItem("rolodex-group-by") : null;
+        return GROUP_MODES.find((mode) => mode.value === saved)?.value || "recent";
     });
-    const [objective, setObjective] = useState<NetworkObjective | null>(null);
-    const [objectiveLoading, setObjectiveLoading] = useState(true);
     const userAvatarUrls = useMemo(
         () => [user?.customAvatarUrl, user?.avatarUrl].filter(Boolean) as string[],
         [user?.avatarUrl, user?.customAvatarUrl]
@@ -264,72 +259,25 @@ export default function RolodexPage() {
     const editNoteInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
-        localStorage.setItem("rolodex-table-show-last-note", String(showLastNote));
-    }, [showLastNote]);
+        localStorage.setItem("rolodex-rows-show-last-note", String(showLastNote));
+        localStorage.setItem("rolodex-group-by", groupMode);
+    }, [groupMode, showLastNote]);
 
     useEffect(() => {
         setUserAvatarUrlIndex(0);
     }, [userAvatarUrls]);
 
-    useEffect(() => {
-        if (!authenticated) return;
-        let cancelled = false;
-
-        async function fetchObjective() {
-            setObjectiveLoading(true);
-            try {
-                const res = await fetch("/api/rolodex/objectives", { credentials: "include" });
-                if (!res.ok) return;
-                const data = await res.json();
-                if (!cancelled) {
-                    setObjective(data.objective || null);
-                }
-            } catch (error) {
-                console.error("Failed to fetch objective:", error);
-            } finally {
-                if (!cancelled) setObjectiveLoading(false);
-            }
-        }
-
-        fetchObjective();
-        return () => { cancelled = true; };
-    }, [authenticated]);
-
-    const saveObjectiveAction = useCallback(async (body: Record<string, unknown>) => {
-        const res = await fetch("/api/rolodex/objectives", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify(body),
+    const contactGroups = useMemo(() => {
+        const visibleContacts = getVisibleContacts({
+            contacts,
+            lists,
+            activeList,
+            hiddenListIds,
+            showHiddenContacts,
+            searchQuery: deferredSearchQuery,
         });
-
-        if (!res.ok) {
-            throw new Error("Failed to update objective");
-        }
-
-        const data = await res.json();
-        setObjective(data.objective || null);
-        return (data.objective || null) as NetworkObjective | null;
-    }, []);
-
-    const handleSetObjectiveMemberStage = useCallback(async (stageId: number, peopleId: number) => {
-        if (!objective) return;
-        await saveObjectiveAction({
-            action: "set_member_stage",
-            objective_id: objective.id,
-            stage_id: stageId,
-            people_id: peopleId,
-        });
-    }, [objective, saveObjectiveAction]);
-
-    const handleRemoveObjectiveMember = useCallback(async (peopleId: number) => {
-        if (!objective) return;
-        await saveObjectiveAction({
-            action: "remove_member",
-            objective_id: objective.id,
-            people_id: peopleId,
-        });
-    }, [objective, saveObjectiveAction]);
+        return groupContacts(visibleContacts, groupMode, lists, activeList);
+    }, [activeList, contacts, deferredSearchQuery, groupMode, hiddenListIds, lists, showHiddenContacts]);
 
     useRolodexPageEffects({
         selectedContactId,
@@ -344,9 +292,6 @@ export default function RolodexPage() {
         showTodoNameDropdown,
         todoNameSearchRef,
         setShowTodoNameDropdown,
-        showListsDropdown,
-        listsDropdownRef,
-        setShowListsDropdown,
         showListDropdownFor,
         setShowListDropdownFor,
     });
@@ -465,8 +410,6 @@ export default function RolodexPage() {
                         : c
                 )
             );
-            // Refresh contributions grid
-            setContributionsRefreshKey(prev => prev + 1);
             return true;
         } catch (error) {
             console.error("Error adding note:", error);
@@ -558,8 +501,6 @@ export default function RolodexPage() {
                     )
                 );
                 setEditingNoteDate(null);
-                // Refresh contributions grid since date changed
-                setContributionsRefreshKey(prev => prev + 1);
             }
         } catch (error) {
             console.error("Error updating note date:", error);
@@ -1073,7 +1014,7 @@ export default function RolodexPage() {
         return parts.length > 0 ? parts : noteText;
     }, [mentionSearchData]);
 
-    const handleRowClick = useCallback((contactId: number, e: React.MouseEvent) => {
+    const handleRowClick = useCallback((contactId: number, e: React.MouseEvent, orderedIds: number[]) => {
         // Multi-select with Cmd/Ctrl or Shift
         if (e.metaKey || e.ctrlKey) {
             e.preventDefault();
@@ -1090,20 +1031,21 @@ export default function RolodexPage() {
             // Shift-click for range select
             e.preventDefault();
             const lastSelected = Array.from(selectedContacts).pop()!;
-            const lastIndex = contacts.findIndex(c => c.id === lastSelected);
-            const currentIndex = contacts.findIndex(c => c.id === contactId);
-            const start = Math.min(lastIndex, currentIndex);
+            const lastIndex = orderedIds.indexOf(lastSelected);
+            const currentIndex = orderedIds.indexOf(contactId);
+            const start = Math.max(0, Math.min(lastIndex, currentIndex));
             const end = Math.max(lastIndex, currentIndex);
-            const rangeIds = contacts.slice(start, end + 1).map(c => c.id);
+            const rangeIds = orderedIds.slice(start, end + 1);
             setSelectedContacts(new Set([...Array.from(selectedContacts), ...rangeIds]));
-        } else if (selectedContacts.size > 0) {
-            // Clear selection on normal click if something is selected
+        } else if (selectedContacts.size > 1) {
+            // Clear a multi-selection on normal click
             setSelectedContacts(new Set());
         } else {
             // Normal click - open profile panel (or switch to different contact)
+            setSelectedContacts(new Set());
             setSelectedContactId(contactId);
         }
-    }, [contacts, selectedContacts]);
+    }, [selectedContacts]);
 
     const handleContextMenu = useCallback((contactId: number, e: React.MouseEvent) => {
         e.preventDefault();
@@ -1141,6 +1083,7 @@ export default function RolodexPage() {
             const data = await res.json();
             if (res.ok && data.list) {
                 setLists((prev) => [...prev, data.list].sort((a, b) => a.name.localeCompare(b.name)));
+                setActiveList(data.list.id);
                 setNewListName("");
                 setShowNewListInput(false);
             }
@@ -1220,7 +1163,10 @@ export default function RolodexPage() {
     };
 
     const handleRenameList = async (listId: number, name: string) => {
-        if (!name.trim()) return;
+        if (!name.trim()) {
+            setRenamingListId(null);
+            return;
+        }
         setLists((prev) => prev.map((l) => (l.id === listId ? { ...l, name: name.trim() } : l)));
         try {
             await fetch("/api/rolodex/lists", {
@@ -1689,6 +1635,23 @@ export default function RolodexPage() {
     };
 
     // Discovery - fetch top interactions for a username
+    const handleOpenDiscovery = async () => {
+        setShowDiscovery(true);
+        if (discoveryUsername) return;
+
+        // Start from the last person the user replied to, when that's available.
+        setDiscoveryPrefillLoading(true);
+        try {
+            const res = await fetch("/api/rolodex/last-reply", { credentials: "include" });
+            const data = await res.json();
+            if (data.username) setDiscoveryUsername(data.username);
+        } catch {
+            // Not critical
+        } finally {
+            setDiscoveryPrefillLoading(false);
+        }
+    };
+
     const handleDiscoverySearch = async () => {
         if (!discoveryUsername.trim()) return;
 
@@ -1789,8 +1752,8 @@ export default function RolodexPage() {
 
     if (authLoading || (authenticated && loading)) {
         return (
-            <div className="h-screen bg-white dark:bg-black flex items-center justify-center">
-                <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+            <div className="flex min-h-screen items-center justify-center bg-white pb-16">
+                <SketchedHearth label="Loading your people" />
             </div>
         );
     }
@@ -1812,7 +1775,7 @@ export default function RolodexPage() {
     }
 
     return (
-        <div className="min-h-full bg-white dark:bg-black safe-area-inset">
+        <div className="min-h-screen bg-white font-inter text-gray-900 safe-area-inset">
             {/* Command+K Search Modal */}
             {showCommandSearch && (
                 <CommandSearchModal
@@ -1855,7 +1818,7 @@ export default function RolodexPage() {
                                 }
                                 setContextMenu(null);
                             }}
-                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
                         >
                             <CheckCircle2 className="h-4 w-4" />
                             Add To Do
@@ -1865,7 +1828,7 @@ export default function RolodexPage() {
                         <button
                             onClick={handleMerge}
                             disabled={merging}
-                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
                         >
                             {merging ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1890,7 +1853,7 @@ export default function RolodexPage() {
                                     setContextMenu(null);
                                     setShowListSubmenu(false);
                                 }}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
                             >
                                 <X className="h-4 w-4" />
                                 <span className="truncate">
@@ -1908,7 +1871,7 @@ export default function RolodexPage() {
                             <div className="relative group/list">
                                 <button
                                     onClick={() => setShowListSubmenu((open) => !open)}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
                                 >
                                     <Plus className="h-4 w-4" />
                                     <span className="flex-1">Add to list</span>
@@ -1935,7 +1898,7 @@ export default function RolodexPage() {
                                                         setContextMenu(null);
                                                         setShowListSubmenu(false);
                                                     }}
-                                                    className="flex w-full items-center gap-2 py-1.5 pl-9 pr-3 text-left text-sm text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                                                    className="flex w-full items-center gap-2 py-1.5 pl-9 pr-3 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
                                                 >
                                                     {list.emoji ? (
                                                         <span className="text-sm flex-shrink-0">{list.emoji}</span>
@@ -1977,8 +1940,8 @@ export default function RolodexPage() {
                                         disabled={togglingHiddenFor === contactId}
                                         className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${
                                             isHidden
-                                                ? "text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
-                                                : "text-gray-600 hover:bg-warm-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                                                ? "text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
+                                                : "text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-800"
                                         }`}
                                     >
                                         {togglingHiddenFor === contactId ? (
@@ -2236,10 +2199,10 @@ export default function RolodexPage() {
                   >
                     {/* Drag overlay */}
                     {boostDragOver && (
-                        <div className="absolute inset-0 z-50 bg-brand-orange/10 border-2 border-dashed border-brand-orange rounded-xl flex items-center justify-center pointer-events-none">
+                        <div className="absolute inset-0 z-50 bg-gray-900/5 border-2 border-dashed border-gray-900 rounded-xl flex items-center justify-center pointer-events-none">
                             <div className="text-center">
-                                <ImagePlus className="h-8 w-8 text-brand-orange mx-auto mb-2" />
-                                <p className="text-sm font-medium text-brand-orange">Drop screenshot here</p>
+                                <ImagePlus className="h-8 w-8 text-gray-900 mx-auto mb-2" />
+                                <p className="text-sm font-medium text-gray-900">Drop screenshot here</p>
                             </div>
                         </div>
                     )}
@@ -2274,7 +2237,7 @@ export default function RolodexPage() {
                                     </button>
                                 </div>
                             ) : (
-                                <label className="flex flex-col items-center justify-center py-4 border border-dashed border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer hover:border-brand-orange/50 hover:bg-gray-100/50 dark:hover:bg-gray-700/30 transition-colors">
+                                <label className="flex flex-col items-center justify-center py-4 border border-dashed border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer hover:border-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-700/30 transition-colors">
                                     <ImagePlus className="h-5 w-5 text-gray-400 mb-1" />
                                     <span className="text-xs text-gray-400">Drop, paste, or click to add screenshot</span>
                                     <input
@@ -2294,21 +2257,21 @@ export default function RolodexPage() {
                                 placeholder="Quote text (optional with screenshot)"
                                 value={boostNewCompliment}
                                 onChange={(e) => setBoostNewCompliment(e.target.value)}
-                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-orange/50"
+                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-gray-400"
                             />
                             <input
                                 type="text"
                                 placeholder="From (optional)"
                                 value={boostNewSource}
                                 onChange={(e) => setBoostNewSource(e.target.value)}
-                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-orange/50"
+                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-gray-400"
                             />
                             <input
                                 type="text"
                                 placeholder="Context (optional)"
                                 value={boostNewContext}
                                 onChange={(e) => setBoostNewContext(e.target.value)}
-                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-orange/50"
+                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-gray-400"
                             />
                             <div className="flex justify-end gap-2">
                                 <button
@@ -2320,7 +2283,7 @@ export default function RolodexPage() {
                                 <button
                                     onClick={handleAddStandaloneCompliment}
                                     disabled={!boostNewCompliment.trim() || boostAddLoading || boostExtracting}
-                                    className="text-xs px-3 py-1.5 rounded-lg bg-brand-orange text-white hover:bg-brand-orange-dark transition-colors disabled:opacity-40"
+                                    className="text-xs px-3 py-1.5 rounded-lg bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-40"
                                 >
                                     {boostAddLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : "Add"}
                                 </button>
@@ -2654,33 +2617,44 @@ export default function RolodexPage() {
             )}
 
             {/* Full-width Header Bar */}
-            <header className="sticky top-0 z-40 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800">
-                <div className="flex items-center justify-between px-4 sm:px-8 py-3">
-                    <div className="flex items-center h-full">
-                        <Image
-                            src="/brand/logo_square_new.png"
-                            alt="Hearth"
-                            width={32}
-                            height={32}
-                            className="object-contain"
-                        />
-                    </div>
+            <header className="sticky top-0 z-40 bg-white">
+                <div className="flex h-[60px] items-center justify-between gap-4 px-5 sm:px-8">
+                    <Image
+                        src="/brand/logo_square_new.png"
+                        alt="Hearth"
+                        width={28}
+                        height={28}
+                        className="object-contain"
+                    />
 
-                    <div className="flex items-center gap-2">
-                        {/* Todo Button */}
+                    <div className="flex items-center gap-1">
                         <button
-                            onClick={() => setShowTodoSheet(true)}
-                            className="group relative flex items-center h-9 px-2 overflow-hidden transition-all duration-300 ease-out"
+                            type="button"
+                            aria-label="Search people"
+                            onClick={() => {
+                                setShowCommandSearch(true);
+                                setCommandSearchQuery("");
+                                setCommandSearchIndex(0);
+                            }}
+                            className={`${headerButton} w-9 sm:w-auto sm:px-3`}
                         >
-                            <ClipboardList className="h-4 w-4 text-gray-400 dark:text-gray-500 transition-transform duration-300 group-hover:scale-110" />
+                            <Search className="h-4 w-4" />
+                            <span className="hidden text-[13px] sm:inline">Search</span>
+                            <kbd className="hidden font-inter text-xs sm:inline">⌘K</kbd>
                         </button>
-
-                        {/* Confidence Boost Button */}
+                        <button type="button" aria-label="To dos" title="To dos" onClick={() => setShowTodoSheet(true)} className={`${headerButton} w-9`}>
+                            <ClipboardList className="h-4 w-4" />
+                        </button>
+                        <button type="button" aria-label="Confidence boost" title="Confidence boost" onClick={() => setShowBoostSheet(true)} className={`${headerButton} w-9`}>
+                            <Sparkles className="h-4 w-4" />
+                        </button>
                         <button
-                            onClick={() => setShowBoostSheet(true)}
-                            className="group relative flex items-center h-9 px-2 overflow-hidden transition-all duration-300 ease-out"
+                            type="button"
+                            onClick={() => setShowAddModal(true)}
+                            className="ml-2 mr-3 flex h-8 items-center gap-1.5 rounded-full bg-gray-900 pl-2.5 pr-3.5 text-[13px] font-medium text-white outline-none transition-colors hover:bg-gray-700 focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
                         >
-                            <Sparkles className="h-4 w-4 text-gray-400 dark:text-gray-500 transition-transform duration-300 group-hover:scale-110" />
+                            <Plus className="h-3.5 w-3.5" />
+                            Add
                         </button>
 
                         {/* User Avatar with Dropdown */}
@@ -2755,27 +2729,13 @@ export default function RolodexPage() {
             </header>
 
             {/* Main Content */}
-            <div className="px-5 py-7 sm:px-8 lg:px-12">
-                <div className="w-full max-w-7xl mx-auto">
-                    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-                        <ContributionsGrid refreshKey={contributionsRefreshKey} />
-                        {!loading && contacts.length > 0 && (
-                            <ObjectiveMomentumPanel
-                                contacts={contacts}
-                                objective={objective}
-                                objectiveLoading={objectiveLoading}
-                                setObjective={setObjective}
-                                onSaveAction={saveObjectiveAction}
-                            />
-                        )}
-                    </div>
+            <div className="mx-auto w-full max-w-5xl px-5 pb-32 pt-10 sm:px-8 sm:pt-16">
+                <h1 className="sr-only">People</h1>
 
-                    {/* Main layout with sidebar */}
-                    {!loading && contacts.length > 0 && (
-                        <div className="flex items-start gap-8 lg:gap-10">
-                            {/* Left Sidebar - Lists Navigation */}
-                            <ListsSidebar
-                                contacts={contacts}
+                {!loading && contacts.length > 0 && (
+                    <>
+                        <div className="mb-5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                            <ListTabs
                                 lists={lists}
                                 activeList={activeList}
                                 setActiveList={setActiveList}
@@ -2794,144 +2754,91 @@ export default function RolodexPage() {
                                 setListPickerOpen={setListPickerOpen}
                                 handleUpdateListAppearance={handleUpdateListAppearance}
                                 setListContextMenu={setListContextMenu}
-                                setShowAddModal={setShowAddModal}
-                                showDiscovery={showDiscovery}
-                                setShowDiscovery={setShowDiscovery}
-                                discoveryUsername={discoveryUsername}
-                                setDiscoveryUsername={setDiscoveryUsername}
-                                setDiscoveryPrefillLoading={setDiscoveryPrefillLoading}
-                                showListsDropdown={showListsDropdown}
-                                setShowListsDropdown={setShowListsDropdown}
-                                listsDropdownRef={listsDropdownRef}
                                 hiddenListIds={hiddenListIds}
                                 setHiddenListIds={setHiddenListIds}
                                 handleToggleListPin={handleToggleListPin}
+                                onDiscover={handleOpenDiscovery}
                             />
+                            <ViewMenu
+                                groupMode={groupMode}
+                                setGroupMode={setGroupMode}
+                                showLastNote={showLastNote}
+                                setShowLastNote={setShowLastNote}
+                                hiddenCount={contacts.filter((contact) => contact.hidden).length}
+                                showHiddenContacts={showHiddenContacts}
+                                setShowHiddenContacts={setShowHiddenContacts}
+                            />
+                        </div>
 
-                            {/* Main Content Area - Filter + Table */}
-                            <div className="flex-1 min-w-0 max-w-4xl pl-6">
-                                {/* Filter Bar */}
-                                <div className="mb-3 flex items-center gap-4">
-                                    {/* Search Button - opens command menu */}
-                                    <Button
-                                        variant="outline"
-                                        onClick={() => {
-                                            setShowCommandSearch(true);
-                                            setCommandSearchQuery("");
-                                            setCommandSearchIndex(0);
-                                        }}
-                                        className="h-11 w-full max-w-md justify-between rounded-xl border-0 bg-gray-100 px-4 text-sm font-normal text-muted-foreground shadow-none hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700"
-                                    >
-                                        <span className="flex items-center gap-2">
-                                            <Search className="h-4 w-4" />
-                                            Search...
-                                        </span>
-                                        <kbd className="pointer-events-none hidden sm:inline-flex h-5 select-none items-center gap-0.5 rounded border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
-                                            <Command className="h-2.5 w-2.5" />K
-                                        </kbd>
-                                    </Button>
-
-                                    <button
-                                        onClick={() => setShowLastNote((value) => !value)}
-                                        className={`flex h-11 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium transition-colors ${showLastNote
-                                            ? "bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
-                                            : "text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
-                                            }`}
-                                        title={showLastNote ? "Hide last note" : "Show last note"}
-                                    >
-                                        {showLastNote ? (
-                                            <Eye className="h-3.5 w-3.5" />
-                                        ) : (
-                                            <EyeOff className="h-3.5 w-3.5" />
-                                        )}
-                                        <span className="text-xs">Last note</span>
-                                    </button>
-
-                                    {/* Hidden contacts toggle */}
-                                    {contacts.some(c => c.hidden) && (
-                                        <button
-                                            onClick={() => setShowHiddenContacts(!showHiddenContacts)}
-                                            className={`flex h-11 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium transition-colors ${showHiddenContacts
-                                                ? "bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300"
-                                                : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
-                                                }`}
-                                            title={showHiddenContacts ? "Hide hidden contacts" : "Show hidden contacts"}
-                                        >
-                                            {showHiddenContacts ? (
-                                                <Eye className="h-3.5 w-3.5" />
-                                            ) : (
-                                                <EyeOff className="h-3.5 w-3.5" />
-                                            )}
-                                            <span className="text-xs">{contacts.filter(c => c.hidden).length} hidden</span>
-                                        </button>
-                                    )}
-                                </div>
-
-                    {/* Discovery Panel */}
-                    {showDiscovery && (
-                        <DiscoveryPanel
-                            discoveryUsername={discoveryUsername}
-                            setDiscoveryUsername={setDiscoveryUsername}
-                            discoveryLoading={discoveryLoading}
-                            discoveryPrefillLoading={discoveryPrefillLoading}
-                            discoveryResult={discoveryResult}
-                            discoveryError={discoveryError}
-                            contacts={contacts}
-                            onSearch={handleDiscoverySearch}
-                            onAddFromDiscovery={handleAddFromDiscovery}
-                            onClose={() => {
-                                setShowDiscovery(false);
-                                setDiscoveryResult(null);
-                                setDiscoveryUsername("");
-                                setDiscoveryError(null);
-                            }}
-                        />
-                    )}
-
-                                    {/* Table */}
-                                    <ContactsTable
-                                        contacts={contacts}
-                                        lists={lists}
-                                        objective={objective}
-                                        onSetObjectiveMemberStage={handleSetObjectiveMemberStage}
-                                        onRemoveObjectiveMember={handleRemoveObjectiveMember}
-                                        selectedContacts={selectedContacts}
-                                        selectedContactId={selectedContactId}
-                                        activeList={activeList}
-                                        searchQuery={deferredSearchQuery}
-                                        showHiddenContacts={showHiddenContacts}
-                                        showLastNote={showLastNote}
-                                        hiddenListIds={hiddenListIds}
-                                        handleRowClick={handleRowClick}
-                                        handleContextMenu={handleContextMenu}
-                                        renderNoteWithMentions={renderNoteWithMentions}
-                                    />
-                                </div>
-                            </div>
+                        {showDiscovery && (
+                            <DiscoveryPanel
+                                discoveryUsername={discoveryUsername}
+                                setDiscoveryUsername={setDiscoveryUsername}
+                                discoveryLoading={discoveryLoading}
+                                discoveryPrefillLoading={discoveryPrefillLoading}
+                                discoveryResult={discoveryResult}
+                                discoveryError={discoveryError}
+                                contacts={contacts}
+                                onSearch={handleDiscoverySearch}
+                                onAddFromDiscovery={handleAddFromDiscovery}
+                                onClose={() => {
+                                    setShowDiscovery(false);
+                                    setDiscoveryResult(null);
+                                    setDiscoveryUsername("");
+                                    setDiscoveryError(null);
+                                }}
+                            />
                         )}
 
-                    {/* Empty State */}
-                    {!loading && contacts.length === 0 && (
-                        <div className="text-center py-16">
-                            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-800 mb-4">
-                                <Users className="h-8 w-8 text-gray-400" />
+                        {contactGroups.length > 0 ? (
+                            <ContactGroups
+                                groups={contactGroups}
+                                selectedContacts={selectedContacts}
+                                selectedContactId={selectedContactId}
+                                showLastNote={showLastNote}
+                                onRowClick={handleRowClick}
+                                onRowMenu={handleContextMenu}
+                                renderNoteWithMentions={renderNoteWithMentions}
+                            />
+                        ) : (
+                            <div className="border-t border-gray-200 py-20 text-center">
+                                <p className="text-[15px] font-medium text-gray-900">No one here yet</p>
+                                <p className="mt-1 text-[13px] text-gray-500">
+                                    {activeList === "curated"
+                                        ? "People appear here once you write a note about them."
+                                        : typeof activeList === "number"
+                                            ? "Open the menu on anyone’s row to add them to this list."
+                                            : "Everyone is hidden right now."}
+                                </p>
+                                {activeList !== "all" && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setActiveList("all")}
+                                        className="mt-5 rounded-full border border-gray-300 px-4 py-1.5 text-[13px] font-medium text-gray-900 transition-colors hover:bg-gray-50"
+                                    >
+                                        See everyone
+                                    </button>
+                                )}
                             </div>
-                            <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-                                No contacts yet
-                            </h3>
-                            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-                                Add someone by their X handle to get started
-                            </p>
-                            <button
-                                onClick={() => setShowAddModal(true)}
-                                className="inline-flex items-center gap-2 px-5 py-2.5 bg-gray-600 hover:bg-gray-700 text-white text-sm font-medium rounded-xl transition-colors"
-                            >
-                                <Plus className="h-4 w-4" />
-                                Add First Contact
-                            </button>
-                        </div>
-                    )}
-                </div>
+                        )}
+                    </>
+                )}
+
+                {/* Empty State */}
+                {!loading && contacts.length === 0 && (
+                    <div className="py-24 text-center">
+                        <p className="text-[17px] font-medium tracking-[-0.015em] text-gray-900">Start with one person</p>
+                        <p className="mt-1.5 text-[13px] text-gray-500">Add someone by name, or by their X handle.</p>
+                        <button
+                            type="button"
+                            onClick={() => setShowAddModal(true)}
+                            className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-gray-900 py-2 pl-3.5 pr-4 text-[13px] font-medium text-white transition-colors hover:bg-gray-700"
+                        >
+                            <Plus className="h-3.5 w-3.5" />
+                            Add someone
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Hidden file input for image upload */}

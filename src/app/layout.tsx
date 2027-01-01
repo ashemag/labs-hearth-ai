@@ -102,7 +102,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className={clsx("text-brand-purple-darker ")} style={{ backgroundColor: '#faf8f5', minHeight: '100vh' }}>
         <AnimationControlProvider>
           <div className="min-h-screen grid grid-rows-layout" style={{ backgroundColor: '#faf8f5', minHeight: '100vh' }}>
-            <main style={{ backgroundColor: '#faf8f5', minHeight: '100vh' }}>{children}</main>
+            <main className="min-w-0" style={{ backgroundColor: '#faf8f5', minHeight: '100vh' }}>{children}</main>
           </div>
         </AnimationControlProvider>
       </body>
