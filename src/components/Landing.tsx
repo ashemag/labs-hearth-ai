@@ -36,10 +36,10 @@ export default function Landing() {
   };
 
   return (
-    <HearthRoom wide caption="Relational Intelligence">
+    <HearthRoom title="Your Second Brain for Your People">
       {/* Handle auth redirects from magic links */}
       <AuthHandler />
-      <h1 className={styles.title}>Your Second Brain for Your People</h1>
+      <p className={styles.note}>Relational Intelligence</p>
       <SmolderButton onClick={handleSignIn} busy={signingIn}>
         {signingIn ? "Kindling..." : "Play with Fire"}
       </SmolderButton>

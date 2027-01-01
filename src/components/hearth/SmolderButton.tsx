@@ -2,6 +2,7 @@
 
 import { ButtonHTMLAttributes, useEffect, useRef } from "react";
 import { FRAGMENT, VERTEX } from "./smolderShader";
+import { linkProgram } from "./webgl";
 import styles from "./hearth.module.css";
 
 // Room around the button for scorch and smoke. Must match the canvas insets in
@@ -56,24 +57,8 @@ function light(
   input: { stoked: () => boolean; pointer: () => number }
 ) {
   const gl = canvas.getContext("webgl", { premultipliedAlpha: true });
-  const program = gl?.createProgram();
+  const program = gl && linkProgram(gl, VERTEX, FRAGMENT);
   if (!gl || !program) return;
-
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, FRAGMENT],
-  ] as const) {
-    const shader = gl.createShader(type);
-    if (!shader) return;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    console.error("Smolder shader failed to link:", gl.getProgramInfoLog(program));
-    return;
-  }
   gl.useProgram(program);
 
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());

@@ -8,6 +8,13 @@ import styles from "@/components/hearth/hearth.module.css";
 
 type ViewState = "form" | "sent" | "not-allowed" | "waitlist-joined";
 
+const TITLES: Record<ViewState, string> = {
+  form: "Sign in",
+  sent: "Check your email",
+  "not-allowed": "Not on the list yet",
+  "waitlist-joined": "Chat soon",
+};
+
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 
 export default function SignInPage() {
@@ -113,10 +120,9 @@ export default function SignInPage() {
       {/* Handle auth redirects from magic links */}
       <AuthHandler />
 
-      <HearthRoom>
+      <HearthRoom title={TITLES[view]}>
         {view === "form" && (
           <>
-            <h1 className={styles.title}>Sign in</h1>
             <p className={styles.note}>We&apos;ll email you a link.</p>
             <form onSubmit={handleMagicLink} className={styles.form}>
               <input
@@ -142,7 +148,6 @@ export default function SignInPage() {
 
         {view === "sent" && (
           <>
-            <h1 className={styles.title}>Check your email</h1>
             <p className={styles.note}>
               We sent a magic link to <strong>{email}</strong>. Click the link to sign in.
             </p>
@@ -154,7 +159,6 @@ export default function SignInPage() {
 
         {view === "not-allowed" && (
           <>
-            <h1 className={styles.title}>Not on the list yet</h1>
             <p className={styles.note}>
               <strong>{email}</strong> isn&apos;t on our private beta list. Want to join the waitlist?
             </p>
@@ -170,7 +174,6 @@ export default function SignInPage() {
 
         {view === "waitlist-joined" && (
           <>
-            <h1 className={styles.title}>Chat soon</h1>
             <p className={styles.note}>
               We&apos;ll notify <strong>{email}</strong> when you get access. Thanks for your interest in Hearth.
             </p>

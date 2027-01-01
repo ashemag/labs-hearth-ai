@@ -3,17 +3,8 @@ attribute vec2 corner;
 void main() { gl_Position = vec4(corner, 0.0, 1.0); }
 `;
 
-/** A pill of charred paper. Heat creeps around its edge, scorches the page just
- *  outside it, and lifts a little smoke. Output is premultiplied alpha. */
-export const FRAGMENT = `
-precision highp float;
-uniform vec2 size;     // button size in css px
-uniform vec2 origin;   // button centre in css px, from the canvas bottom left
-uniform float dpr;
-uniform float time;
-uniform float heat;    // 0 banked, 1 stoked
-uniform float pointer; // pointer x relative to the centre, in css px
-
+/** Shared by both shaders. */
+export const NOISE = `
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -30,13 +21,30 @@ float fbm(vec2 p) {
   for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; }
   return v;
 }
-vec4 over(vec4 top, vec4 under) { return top + under * (1.0 - top.a); }
+`;
+
+/** A pill of charred paper. Heat creeps around its edge, scorches the page just
+ *  outside it, and lifts a little smoke. Output is premultiplied alpha. */
+export const FRAGMENT = `
+precision highp float;
+uniform vec2 size;     // button size in css px
+uniform vec2 origin;   // button centre in css px, from the canvas bottom left
+uniform float dpr;
+uniform float time;
+uniform float heat;    // 0 banked, 1 stoked
+uniform float pointer; // pointer x relative to the centre, in css px
+
+${NOISE}vec4 over(vec4 top, vec4 under) { return top + under * (1.0 - top.a); }
 
 void main() {
   vec2 p = gl_FragCoord.xy / dpr - origin;
   float r = size.y * 0.5;
   float d = length(vec2(max(abs(p.x) - (size.x * 0.5 - r), 0.0), p.y)) - r;
-  d += (fbm(p * 0.16) - 0.47) * 1.7; // paper never burns in a clean line
+  // laid down like one loaded brush stroke: wavy along its length, bristly where
+  // the brush lands and lifts
+  float ends = smoothstep(size.x * 0.34, size.x * 0.5, abs(p.x));
+  d += (fbm(p * 0.16) - 0.47) * 1.9 + (noise(vec2(p.x * 0.022, 3.0)) - 0.5) * 3.0;
+  d += (noise(vec2(p.y * 0.34, sign(p.x) * 7.0)) - 0.45) * 5.5 * ends;
 
   // slow patches of heat wandering along the edge
   float near = heat * exp(-pow((p.x - pointer) / 46.0, 2.0));
@@ -47,8 +55,8 @@ void main() {
 
   // char
   float body = smoothstep(0.7, -0.7, d);
-  float ash = fbm(p * 0.55) * 0.6 + fbm(p * vec2(0.09, 0.22)) * 0.4;
-  vec3 color = mix(vec3(0.070, 0.052, 0.043), vec3(0.150, 0.118, 0.098), ash * ash * 1.5);
+  float ash = fbm(p * 0.55) * 0.35 + fbm(vec2(p.x * 0.016, p.y * 0.62)) * 0.75;
+  vec3 color = mix(vec3(0.130, 0.084, 0.062), vec3(0.300, 0.205, 0.155), ash * ash * 1.5);
 
   // ember: a thin bright line at the rim, with duller heat soaking inward
   float depth = max(-d, 0.0);
