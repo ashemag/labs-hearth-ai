@@ -32,9 +32,9 @@ interface ListTabsProps {
     onDiscover: () => void;
 }
 
-const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-brand-orange";
-const iconButton = `flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-warm-100 hover:text-warm-900 ${focusRing}`;
-const menuRow = `flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-warm-900 transition-colors hover:bg-warm-100 ${focusRing}`;
+const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-gray-900";
+const iconButton = `flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 ${focusRing}`;
+const menuRow = `flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-gray-900 transition-colors hover:bg-gray-50 ${focusRing}`;
 
 export default function ListTabs({
     lists,
@@ -97,7 +97,7 @@ export default function ListTabs({
                                     if (e.key === "Escape") setRenamingListId(null);
                                 }}
                                 onBlur={() => handleRenameList(list.id, renameListValue)}
-                                className="w-40 shrink-0 border-b border-warm-400 bg-transparent text-sm font-medium tracking-[-0.01em] text-warm-950 outline-none"
+                                className="w-40 shrink-0 border-b border-gray-400 bg-transparent text-sm font-medium tracking-[-0.01em] text-gray-900 outline-none"
                             />
                         );
                     }
@@ -114,7 +114,7 @@ export default function ListTabs({
                                 className={cn(
                                     "whitespace-nowrap rounded py-1 text-sm font-medium tracking-[-0.01em] transition-colors",
                                     focusRing,
-                                    isActive ? "text-warm-950" : "text-warm-600 hover:text-warm-900"
+                                    isActive ? "text-gray-900" : "text-gray-500 hover:text-gray-900"
                                 )}
                             >
                                 {list?.emoji ? `${list.emoji} ` : ""}{label}
@@ -149,13 +149,13 @@ export default function ListTabs({
                     if (!open) closeNewList();
                 }}
             >
-                <PopoverTrigger className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-warm-600 transition-colors hover:bg-warm-100 hover:text-warm-900 data-[state=open]:bg-warm-100 data-[state=open]:text-warm-900", focusRing)}>
+                <PopoverTrigger className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 data-[state=open]:bg-gray-50 data-[state=open]:text-gray-900", focusRing)}>
                     Lists
                     <ChevronDown className="h-3.5 w-3.5" />
                 </PopoverTrigger>
                 <PopoverContent
                     align="start"
-                    className="w-72 rounded-xl border-warm-200 p-1.5 font-inter shadow-lg shadow-warm-900/5"
+                    className="w-72 rounded-xl border-gray-200 p-1.5 font-inter shadow-lg shadow-gray-900/5"
                 >
                     {lists.length > 0 && (
                         <>
@@ -163,7 +163,7 @@ export default function ListTabs({
                                 {lists.map((list) => {
                                     const isHidden = hiddenListIds.has(list.id);
                                     return (
-                                        <div key={list.id} className="flex items-center rounded-lg hover:bg-warm-100">
+                                        <div key={list.id} className="flex items-center rounded-lg hover:bg-gray-50">
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -178,7 +178,7 @@ export default function ListTabs({
                                                     )}
                                                 </span>
                                                 <span className="truncate">{list.name}</span>
-                                                <span className="tabular-nums text-warm-600">{list.member_count}</span>
+                                                <span className="tabular-nums text-gray-500">{list.member_count}</span>
                                             </button>
                                             <button
                                                 type="button"
@@ -206,7 +206,7 @@ export default function ListTabs({
                                     );
                                 })}
                             </div>
-                            <div className="mx-2.5 my-1.5 border-t border-warm-200" />
+                            <div className="mx-2.5 my-1.5 border-t border-gray-200" />
                         </>
                     )}
 
@@ -226,19 +226,19 @@ export default function ListTabs({
                                 value={newListName}
                                 onChange={(e) => setNewListName(e.target.value)}
                                 placeholder="List name"
-                                className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-warm-950 outline-none placeholder:text-warm-600"
+                                className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-gray-900 outline-none placeholder:text-gray-500"
                             />
                             <button
                                 type="submit"
                                 disabled={!newListName.trim() || creatingList}
-                                className={cn("flex h-7 items-center rounded-lg bg-warm-950 px-2.5 text-xs font-medium text-white transition-opacity disabled:opacity-30", focusRing)}
+                                className={cn("flex h-7 items-center rounded-lg bg-gray-900 px-2.5 text-xs font-medium text-white transition-opacity disabled:opacity-30", focusRing)}
                             >
                                 {creatingList ? <Loader2 className="h-3 w-3 animate-spin" /> : "Create"}
                             </button>
                         </form>
                     ) : (
                         <button type="button" onClick={() => setShowNewListInput(true)} className={menuRow}>
-                            <Plus className="h-4 w-4 text-warm-600" />
+                            <Plus className="h-4 w-4 text-gray-500" />
                             New list
                         </button>
                     )}
@@ -250,7 +250,7 @@ export default function ListTabs({
                         }}
                         className={menuRow}
                     >
-                        <Compass className="h-4 w-4 text-warm-600" />
+                        <Compass className="h-4 w-4 text-gray-500" />
                         Discover people on X
                     </button>
                 </PopoverContent>
@@ -278,7 +278,7 @@ export default function ListTabs({
                                     handleUpdateListAppearance(pickerList.id, { emoji: "" });
                                     setListPickerOpen(null);
                                 }}
-                                className="mt-1 rounded-lg border border-warm-200 bg-white px-3 py-1.5 text-xs text-warm-700 hover:bg-warm-100"
+                                className="mt-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50"
                             >
                                 Remove emoji
                             </button>

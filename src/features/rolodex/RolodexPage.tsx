@@ -55,7 +55,7 @@ import { useRolodexCommandSearch } from "./hooks/useRolodexCommandSearch";
 import { useRolodexPageEffects } from "./hooks/useRolodexPageEffects";
 import { useRolodexTodos } from "./hooks/useRolodexTodos";
 
-const headerButton = "flex h-9 items-center justify-center gap-2 rounded-lg text-warm-600 outline-none transition-colors hover:bg-warm-100 hover:text-warm-900 focus-visible:ring-2 focus-visible:ring-brand-orange";
+const headerButton = "flex h-9 items-center justify-center gap-2 rounded-lg text-gray-500 outline-none transition-colors hover:bg-gray-50 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-gray-900";
 
 export default function RolodexPage() {
     const {
@@ -1776,7 +1776,7 @@ export default function RolodexPage() {
     }
 
     return (
-        <div className="min-h-screen bg-white font-inter text-warm-950 safe-area-inset">
+        <div className="min-h-screen bg-white font-inter text-gray-900 safe-area-inset">
             {/* Command+K Search Modal */}
             {showCommandSearch && (
                 <CommandSearchModal
@@ -1819,7 +1819,7 @@ export default function RolodexPage() {
                                 }
                                 setContextMenu(null);
                             }}
-                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
                         >
                             <CheckCircle2 className="h-4 w-4" />
                             Add To Do
@@ -1829,7 +1829,7 @@ export default function RolodexPage() {
                         <button
                             onClick={handleMerge}
                             disabled={merging}
-                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
                         >
                             {merging ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1854,7 +1854,7 @@ export default function RolodexPage() {
                                     setContextMenu(null);
                                     setShowListSubmenu(false);
                                 }}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
                             >
                                 <X className="h-4 w-4" />
                                 <span className="truncate">
@@ -1872,7 +1872,7 @@ export default function RolodexPage() {
                             <div className="relative group/list">
                                 <button
                                     onClick={() => setShowListSubmenu((open) => !open)}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
                                 >
                                     <Plus className="h-4 w-4" />
                                     <span className="flex-1">Add to list</span>
@@ -1899,7 +1899,7 @@ export default function RolodexPage() {
                                                         setContextMenu(null);
                                                         setShowListSubmenu(false);
                                                     }}
-                                                    className="flex w-full items-center gap-2 py-1.5 pl-9 pr-3 text-left text-sm text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                                                    className="flex w-full items-center gap-2 py-1.5 pl-9 pr-3 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
                                                 >
                                                     {list.emoji ? (
                                                         <span className="text-sm flex-shrink-0">{list.emoji}</span>
@@ -1941,8 +1941,8 @@ export default function RolodexPage() {
                                         disabled={togglingHiddenFor === contactId}
                                         className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${
                                             isHidden
-                                                ? "text-gray-700 hover:bg-warm-100 dark:text-gray-300 dark:hover:bg-gray-800"
-                                                : "text-gray-600 hover:bg-warm-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                                                ? "text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
+                                                : "text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-800"
                                         }`}
                                     >
                                         {togglingHiddenFor === contactId ? (
@@ -2200,10 +2200,10 @@ export default function RolodexPage() {
                   >
                     {/* Drag overlay */}
                     {boostDragOver && (
-                        <div className="absolute inset-0 z-50 bg-brand-orange/10 border-2 border-dashed border-brand-orange rounded-xl flex items-center justify-center pointer-events-none">
+                        <div className="absolute inset-0 z-50 bg-gray-900/5 border-2 border-dashed border-gray-900 rounded-xl flex items-center justify-center pointer-events-none">
                             <div className="text-center">
-                                <ImagePlus className="h-8 w-8 text-brand-orange mx-auto mb-2" />
-                                <p className="text-sm font-medium text-brand-orange">Drop screenshot here</p>
+                                <ImagePlus className="h-8 w-8 text-gray-900 mx-auto mb-2" />
+                                <p className="text-sm font-medium text-gray-900">Drop screenshot here</p>
                             </div>
                         </div>
                     )}
@@ -2238,7 +2238,7 @@ export default function RolodexPage() {
                                     </button>
                                 </div>
                             ) : (
-                                <label className="flex flex-col items-center justify-center py-4 border border-dashed border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer hover:border-brand-orange/50 hover:bg-gray-100/50 dark:hover:bg-gray-700/30 transition-colors">
+                                <label className="flex flex-col items-center justify-center py-4 border border-dashed border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer hover:border-gray-400 hover:bg-gray-100/50 dark:hover:bg-gray-700/30 transition-colors">
                                     <ImagePlus className="h-5 w-5 text-gray-400 mb-1" />
                                     <span className="text-xs text-gray-400">Drop, paste, or click to add screenshot</span>
                                     <input
@@ -2258,21 +2258,21 @@ export default function RolodexPage() {
                                 placeholder="Quote text (optional with screenshot)"
                                 value={boostNewCompliment}
                                 onChange={(e) => setBoostNewCompliment(e.target.value)}
-                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-orange/50"
+                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-gray-400"
                             />
                             <input
                                 type="text"
                                 placeholder="From (optional)"
                                 value={boostNewSource}
                                 onChange={(e) => setBoostNewSource(e.target.value)}
-                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-orange/50"
+                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-gray-400"
                             />
                             <input
                                 type="text"
                                 placeholder="Context (optional)"
                                 value={boostNewContext}
                                 onChange={(e) => setBoostNewContext(e.target.value)}
-                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-orange/50"
+                                className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-gray-400"
                             />
                             <div className="flex justify-end gap-2">
                                 <button
@@ -2284,7 +2284,7 @@ export default function RolodexPage() {
                                 <button
                                     onClick={handleAddStandaloneCompliment}
                                     disabled={!boostNewCompliment.trim() || boostAddLoading || boostExtracting}
-                                    className="text-xs px-3 py-1.5 rounded-lg bg-brand-orange text-white hover:bg-brand-orange-dark transition-colors disabled:opacity-40"
+                                    className="text-xs px-3 py-1.5 rounded-lg bg-gray-900 text-white hover:bg-gray-700 transition-colors disabled:opacity-40"
                                 >
                                     {boostAddLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : "Add"}
                                 </button>
@@ -2652,7 +2652,7 @@ export default function RolodexPage() {
                         <button
                             type="button"
                             onClick={() => setShowAddModal(true)}
-                            className="ml-2 mr-3 flex h-8 items-center gap-1.5 rounded-full bg-warm-950 pl-2.5 pr-3.5 text-[13px] font-medium text-white outline-none transition-colors hover:bg-warm-800 focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
+                            className="ml-2 mr-3 flex h-8 items-center gap-1.5 rounded-full bg-gray-900 pl-2.5 pr-3.5 text-[13px] font-medium text-white outline-none transition-colors hover:bg-gray-700 focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
                         >
                             <Plus className="h-3.5 w-3.5" />
                             Add
@@ -2806,9 +2806,9 @@ export default function RolodexPage() {
                                 renderNoteWithMentions={renderNoteWithMentions}
                             />
                         ) : (
-                            <div className="border-t border-warm-200 py-20 text-center">
-                                <p className="text-[15px] font-medium text-warm-950">No one here yet</p>
-                                <p className="mt-1 text-[13px] text-warm-600">
+                            <div className="border-t border-gray-200 py-20 text-center">
+                                <p className="text-[15px] font-medium text-gray-900">No one here yet</p>
+                                <p className="mt-1 text-[13px] text-gray-500">
                                     {activeList === "curated"
                                         ? "People appear here once you write a note about them."
                                         : typeof activeList === "number"
@@ -2819,7 +2819,7 @@ export default function RolodexPage() {
                                     <button
                                         type="button"
                                         onClick={() => setActiveList("all")}
-                                        className="mt-5 rounded-full border border-warm-300 px-4 py-1.5 text-[13px] font-medium text-warm-900 transition-colors hover:bg-warm-100"
+                                        className="mt-5 rounded-full border border-gray-300 px-4 py-1.5 text-[13px] font-medium text-gray-900 transition-colors hover:bg-gray-50"
                                     >
                                         See everyone
                                     </button>
@@ -2832,12 +2832,12 @@ export default function RolodexPage() {
                 {/* Empty State */}
                 {!loading && contacts.length === 0 && (
                     <div className="py-24 text-center">
-                        <p className="text-[17px] font-medium tracking-[-0.015em] text-warm-950">Start with one person</p>
-                        <p className="mt-1.5 text-[13px] text-warm-600">Add someone by name, or by their X handle.</p>
+                        <p className="text-[17px] font-medium tracking-[-0.015em] text-gray-900">Start with one person</p>
+                        <p className="mt-1.5 text-[13px] text-gray-500">Add someone by name, or by their X handle.</p>
                         <button
                             type="button"
                             onClick={() => setShowAddModal(true)}
-                            className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-warm-950 py-2 pl-3.5 pr-4 text-[13px] font-medium text-white transition-colors hover:bg-warm-800"
+                            className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-gray-900 py-2 pl-3.5 pr-4 text-[13px] font-medium text-white transition-colors hover:bg-gray-700"
                         >
                             <Plus className="h-3.5 w-3.5" />
                             Add someone

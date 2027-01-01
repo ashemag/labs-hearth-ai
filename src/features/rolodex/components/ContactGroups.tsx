@@ -43,7 +43,7 @@ function ContactAvatar({ contact }: { contact: Contact }) {
         return (
             <span
                 aria-hidden="true"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warm-200 text-[13px] font-medium text-warm-700"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[13px] font-medium text-gray-600"
             >
                 {initials}
             </span>
@@ -99,7 +99,7 @@ const ContactRow = memo(function ContactRow({
             className={cn(
                 "group/row relative -mx-3 flex cursor-pointer select-none items-center gap-4 rounded-xl px-3 py-3 transition-colors duration-150",
                 "[contain-intrinsic-size:auto_64px] [content-visibility:auto]",
-                isSelected || isOpen ? "bg-warm-200/70" : "hover:bg-warm-100",
+                isSelected || isOpen ? "bg-gray-100" : "hover:bg-gray-50",
                 contact.hidden && "opacity-50"
             )}
         >
@@ -108,22 +108,22 @@ const ContactRow = memo(function ContactRow({
             <div className="min-w-0 flex-1">
                 <button
                     type="button"
-                    className="block max-w-full truncate rounded text-left text-[15px] font-medium leading-5 tracking-[-0.01em] text-warm-950 outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
+                    className="block max-w-full truncate rounded text-left text-[15px] font-medium leading-5 tracking-[-0.01em] text-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
                 >
                     {contact.name}
                 </button>
                 {description && (
-                    <p className="mt-0.5 truncate text-[13px] leading-5 text-warm-600">{description}</p>
+                    <p className="mt-0.5 truncate text-[13px] leading-5 text-gray-500">{description}</p>
                 )}
                 {note && (
-                    <p className="mt-0.5 line-clamp-2 text-[13px] leading-5 text-warm-800">
+                    <p className="mt-0.5 line-clamp-2 text-[13px] leading-5 text-gray-700">
                         {renderNoteWithMentions(note)}
                     </p>
                 )}
             </div>
 
             {location && (
-                <span className="hidden w-40 shrink-0 truncate text-[13px] text-warm-600 md:block" title={location}>
+                <span className="hidden w-40 shrink-0 truncate text-[13px] text-gray-500 md:block" title={location}>
                     {location}
                 </span>
             )}
@@ -131,7 +131,7 @@ const ContactRow = memo(function ContactRow({
             <time
                 dateTime={lastActivity.toISOString()}
                 title={`Last activity ${lastActivity.toLocaleDateString(undefined, { dateStyle: "medium" })}`}
-                className="shrink-0 sm:w-[68px] text-right text-[13px] tabular-nums text-warm-600 transition-opacity [@media(hover:hover)]:group-focus-within/row:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-0"
+                className="shrink-0 sm:w-[68px] text-right text-[13px] tabular-nums text-gray-500 transition-opacity [@media(hover:hover)]:group-focus-within/row:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-0"
             >
                 {formatTimeAgo(lastActivity.toISOString())}
             </time>
@@ -144,7 +144,7 @@ const ContactRow = memo(function ContactRow({
                     e.stopPropagation();
                     onMenu(contact.id, e);
                 }}
-                className="-mr-2 -ml-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-warm-600 outline-none transition hover:bg-warm-200 hover:text-warm-900 focus-visible:ring-2 focus-visible:ring-brand-orange [@media(hover:hover)]:absolute [@media(hover:hover)]:right-3 [@media(hover:hover)]:m-0 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100"
+                className="-mr-2 -ml-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 outline-none transition hover:bg-gray-100 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-gray-900 [@media(hover:hover)]:absolute [@media(hover:hover)]:right-3 [@media(hover:hover)]:m-0 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100"
             >
                 <MoreHorizontal className="h-4 w-4" />
             </button>
@@ -194,7 +194,7 @@ function ContactGroups({
                         key={group.key}
                         aria-label={group.label ?? "Everyone, most recent first"}
                         className={cn(
-                            "border-t border-warm-200 py-3",
+                            "border-t border-gray-200 py-3",
                             group.label && "lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8"
                         )}
                     >
@@ -203,13 +203,13 @@ function ContactGroups({
                                 type="button"
                                 aria-expanded={!isCollapsed}
                                 onClick={() => toggleGroup(group.key)}
-                                className="group/label flex w-full items-center gap-2 rounded py-3 text-left text-[13px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+                                className="group/label flex w-full items-center gap-2 rounded py-3 text-left text-[13px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-gray-900"
                             >
-                                <span className="truncate font-medium text-warm-900">{group.label}</span>
-                                <span className="tabular-nums text-warm-600">{group.contacts.length}</span>
+                                <span className="truncate font-medium text-gray-900">{group.label}</span>
+                                <span className="tabular-nums text-gray-500">{group.contacts.length}</span>
                                 <ChevronDown
                                     className={cn(
-                                        "h-3.5 w-3.5 shrink-0 text-warm-600 transition",
+                                        "h-3.5 w-3.5 shrink-0 text-gray-500 transition",
                                         isCollapsed
                                             ? "-rotate-90"
                                             : "opacity-0 group-hover/label:opacity-100 group-focus-visible/label:opacity-100"
