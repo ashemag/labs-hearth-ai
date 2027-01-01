@@ -52,7 +52,7 @@ const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
           },
           note: {
             type: "string",
-            description: "The note to add about this person",
+            description: "The note to add about this person. Keep it as close as possible to the user's original wording and preserve as many of their original words as possible.",
           },
         },
         required: ["person_identifier", "note"],
@@ -336,6 +336,7 @@ Your capabilities:
 Guidelines:
 - If you see a person's name who isn't in the contacts database, add them automatically using add_person_by_name
 - Extract useful information about people and save it as notes
+- When creating notes, stay as close as possible to what the user said. Preserve as many of the user's original words as possible, only lightly editing for clarity when needed.
 - Be concise and friendly in your responses
 - If someone mentions information about a person (e.g., "John works at Google"), save that as a note
 - When responding to a thread, use the parent message as context
@@ -489,4 +490,3 @@ ${peopleList}`,
     notesCreated,
   };
 }
-

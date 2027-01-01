@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { Loader2, Plus, Settings2, X } from "lucide-react";
+import { Check, Loader2, Plus, Settings2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Contact, NetworkObjective, ObjectiveStage } from "../types";
@@ -132,11 +132,29 @@ export default function ObjectiveMomentumPanel({
     const [managing, setManaging] = useState(false);
     const [objectiveName, setObjectiveName] = useState("");
     const [newStageName, setNewStageName] = useState("");
+    const [newStagePosition, setNewStagePosition] = useState<number | null>(null);
     const [newRuleByStage, setNewRuleByStage] = useState<Record<number, string>>({});
+    const [stageNameById, setStageNameById] = useState<Record<number, string>>({});
 
     useEffect(() => {
         setObjectiveName(objective?.name || "");
     }, [objective?.name]);
+
+    useEffect(() => {
+        setStageNameById(
+            Object.fromEntries((objective?.stages || []).map((stage) => [stage.id, stage.name]))
+        );
+    }, [objective?.stages]);
+
+    useEffect(() => {
+        if (!objective) return;
+        setNewStagePosition((position) => {
+            if (position === null || position > objective.stages.length) {
+                return objective.stages.length;
+            }
+            return position;
+        });
+    }, [objective]);
 
     const saveAction = async (body: Record<string, unknown>) => {
         setSaving(true);
@@ -153,6 +171,11 @@ export default function ObjectiveMomentumPanel({
     const visibleContacts = useMemo(
         () => contacts.filter((contact) => !contact.hidden),
         [contacts]
+    );
+
+    const sortedObjectiveStages = useMemo(
+        () => objective ? [...objective.stages].sort((a, b) => a.position - b.position) : [],
+        [objective]
     );
 
     const stageContacts = useMemo(() => {
@@ -266,6 +289,57 @@ export default function ObjectiveMomentumPanel({
         setNewRuleByStage((prev) => ({ ...prev, [stageId]: "" }));
     };
 
+    const handleAddStage = async () => {
+        if (!objective) return;
+        const name = newStageName.trim();
+        if (!name) return;
+
+        const insertPosition = Math.min(
+            Math.max(newStagePosition ?? sortedObjectiveStages.length, 0),
+            sortedObjectiveStages.length
+        );
+        const color = fallbackColors[sortedObjectiveStages.length % fallbackColors.length];
+
+        await saveAction({
+            action: "add_stage",
+            objective_id: objective.id,
+            name,
+            color,
+            insert_position: insertPosition,
+        });
+        setNewStageName("");
+        setNewStagePosition(null);
+    };
+
+    const handleSaveStageName = async (stage: ObjectiveStage) => {
+        const name = (stageNameById[stage.id] || "").trim();
+        if (!name || name === stage.name) return;
+
+        await saveAction({
+            action: "update_stage",
+            stage_id: stage.id,
+            name,
+        });
+    };
+
+    const handleDeleteStage = async (stage: ObjectiveStage, assignedPeopleCount: number) => {
+        if (!objective) return;
+
+        const details = [
+            assignedPeopleCount > 0 ? `${assignedPeopleCount} assigned ${assignedPeopleCount === 1 ? "person" : "people"}` : null,
+            stage.rules.length > 0 ? `${stage.rules.length} matching ${stage.rules.length === 1 ? "rule" : "rules"}` : null,
+        ].filter(Boolean);
+        const detailText = details.length > 0 ? ` This will remove ${details.join(" and ")} from that stage.` : "";
+
+        if (!window.confirm(`Delete "${stage.name}"?${detailText}`)) return;
+
+        await saveAction({
+            action: "delete_stage",
+            objective_id: objective.id,
+            stage_id: stage.id,
+        });
+    };
+
     const handleRemovePerson = (item: StageContact) => {
         if (!objective) return;
 
@@ -357,7 +431,7 @@ export default function ObjectiveMomentumPanel({
                     type="button"
                     onClick={() => setManaging((value) => !value)}
                     className="rounded-md p-1.5 text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-700 dark:hover:bg-gray-900 dark:hover:text-gray-200"
-                    title="Manage objective"
+                    title="Manage stages"
                 >
                     <Settings2 className="h-4 w-4" />
                 </button>
@@ -427,25 +501,50 @@ export default function ObjectiveMomentumPanel({
                     </div>
 
                     <div className="space-y-3">
-                        {objective.stages.map((stage) => {
+                        {sortedObjectiveStages.map((stage) => {
                             const stagePeople = grouped.find((item) => item.stage.id === stage.id)?.contacts || [];
+                            const stageNameDraft = stageNameById[stage.id] ?? stage.name;
+                            const stageNameChanged = stageNameDraft.trim() !== "" && stageNameDraft.trim() !== stage.name;
                             return (
                                 <div key={stage.id} className="rounded-lg bg-gray-50 p-3 dark:bg-gray-900/70">
-                                    <div className="mb-2 flex items-center justify-between gap-2">
-                                        <div className="flex min-w-0 items-center gap-2">
+                                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                                        <div className="flex min-w-[160px] flex-1 items-center gap-2">
                                             <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: stage.color }} />
                                             <input
-                                                defaultValue={stage.name}
-                                                onBlur={(e) => {
-                                                    const name = e.target.value.trim();
-                                                    if (name && name !== stage.name) {
-                                                        saveAction({ action: "update_stage", stage_id: stage.id, name });
+                                                value={stageNameDraft}
+                                                onChange={(e) => setStageNameById((prev) => ({ ...prev, [stage.id]: e.target.value }))}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === "Enter") {
+                                                        handleSaveStageName(stage);
                                                     }
                                                 }}
-                                                className="min-w-0 bg-transparent text-sm font-medium text-gray-900 outline-none dark:text-white"
+                                                aria-label={`Edit ${stage.name} stage name`}
+                                                className="min-w-0 flex-1 bg-transparent text-sm font-medium text-gray-900 outline-none dark:text-white"
                                             />
                                         </div>
-                                        <div className="text-[11px] text-gray-400">
+                                        <div className="flex shrink-0 items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                disabled={saving || !stageNameChanged}
+                                                onClick={() => handleSaveStageName(stage)}
+                                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-gray-500 transition-colors hover:bg-white hover:text-gray-900 disabled:opacity-30 dark:hover:bg-gray-950 dark:hover:text-white"
+                                                title="Save stage name"
+                                            >
+                                                <Check className="h-3.5 w-3.5" />
+                                                Save
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={saving}
+                                                onClick={() => handleDeleteStage(stage, stagePeople.length)}
+                                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-gray-500 transition-colors hover:bg-white hover:text-red-500 disabled:opacity-30 dark:hover:bg-gray-950"
+                                                title="Delete stage"
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                                Delete stage
+                                            </button>
+                                        </div>
+                                        <div className="shrink-0 text-[11px] text-gray-400">
                                             {stagePeople.length} in {shortLabel(stage.name)}
                                         </div>
                                     </div>
@@ -495,7 +594,7 @@ export default function ObjectiveMomentumPanel({
                                                             }}
                                                             className="w-24 rounded-md border border-gray-200 bg-white px-1.5 py-1 text-[11px] text-gray-600 outline-none dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300"
                                                         >
-                                                            {objective.stages.map((option) => (
+                                                            {sortedObjectiveStages.map((option) => (
                                                                 <option key={option.id} value={option.id}>
                                                                     {shortLabel(option.name)}
                                                                 </option>
@@ -551,22 +650,28 @@ export default function ObjectiveMomentumPanel({
                             onChange={(e) => setNewStageName(e.target.value)}
                             onKeyDown={(e) => {
                                 if (e.key === "Enter" && newStageName.trim()) {
-                                    const color = fallbackColors[objective.stages.length % fallbackColors.length];
-                                    saveAction({ action: "add_stage", objective_id: objective.id, name: newStageName.trim(), color });
-                                    setNewStageName("");
+                                    handleAddStage();
                                 }
                             }}
                             placeholder="Add stage..."
                             className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-gray-900 outline-none focus:ring-2 focus:ring-brand-orange/30 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
                         />
+                        <select
+                            value={Math.min(newStagePosition ?? sortedObjectiveStages.length, sortedObjectiveStages.length)}
+                            onChange={(e) => setNewStagePosition(Number(e.target.value))}
+                            className="w-36 rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-600 outline-none focus:ring-2 focus:ring-brand-orange/30 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300"
+                        >
+                            <option value={0}>At top</option>
+                            {sortedObjectiveStages.map((stage, index) => (
+                                <option key={stage.id} value={index + 1}>
+                                    After {shortLabel(stage.name)}
+                                </option>
+                            ))}
+                        </select>
                         <button
                             type="button"
                             disabled={saving || !newStageName.trim()}
-                            onClick={() => {
-                                const color = fallbackColors[objective.stages.length % fallbackColors.length];
-                                saveAction({ action: "add_stage", objective_id: objective.id, name: newStageName.trim(), color });
-                                setNewStageName("");
-                            }}
+                            onClick={handleAddStage}
                             className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-gray-800 disabled:opacity-40 dark:bg-white dark:text-gray-900"
                         >
                             Add

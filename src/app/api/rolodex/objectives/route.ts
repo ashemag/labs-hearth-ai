@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+    badRequest,
     optionalString,
     readJsonObject,
     requiredEnum,
@@ -11,6 +12,7 @@ import {
     addObjectiveRule,
     addObjectiveStage,
     deleteObjectiveRule,
+    deleteObjectiveStage,
     getActiveObjective,
     removeObjectiveMember,
     setObjectiveMemberStage,
@@ -22,6 +24,7 @@ const actions = [
     "update_objective",
     "add_stage",
     "update_stage",
+    "delete_stage",
     "add_rule",
     "delete_rule",
     "set_member_stage",
@@ -48,7 +51,15 @@ export const PATCH = withUser(async (req, { supabase, user }) => {
         const objectiveId = requiredNumber(body.objective_id, "objective_id");
         const name = requiredString(body.name, "name");
         const color = optionalString(body.color);
-        const objective = await addObjectiveStage(supabase, user.id, { objectiveId, name, color });
+        let insertPosition: number | undefined;
+        if (body.insert_position !== undefined && body.insert_position !== null) {
+            const parsedPosition = Number(body.insert_position);
+            if (!Number.isInteger(parsedPosition) || parsedPosition < 0) {
+                badRequest("insert_position must be a non-negative integer");
+            }
+            insertPosition = parsedPosition;
+        }
+        const objective = await addObjectiveStage(supabase, user.id, { objectiveId, name, color, insertPosition });
         return NextResponse.json({ objective });
     }
 
@@ -57,6 +68,13 @@ export const PATCH = withUser(async (req, { supabase, user }) => {
         const name = body.name === undefined ? undefined : requiredString(body.name, "name");
         const color = optionalString(body.color);
         const objective = await updateObjectiveStage(supabase, user.id, { stageId, name, color });
+        return NextResponse.json({ objective });
+    }
+
+    if (action === "delete_stage") {
+        const objectiveId = requiredNumber(body.objective_id, "objective_id");
+        const stageId = requiredNumber(body.stage_id, "stage_id");
+        const objective = await deleteObjectiveStage(supabase, user.id, { objectiveId, stageId });
         return NextResponse.json({ objective });
     }
 
