@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useRef } from "react";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import HearthLogo from "@/components/HearthLogo";
-import { LiquidMetal } from "@paper-design/shaders-react";
+import { useEffect, useRef, useState } from "react";
 import AuthHandler from "@/components/AuthHandler";
+import EmberButton from "@/components/hearth/EmberButton";
+import HearthStage from "@/components/hearth/HearthStage";
+import { igniteHearth, sendSparks, stokeHearth } from "@/components/hearth/hearthField";
+import styles from "@/components/hearth/hearth.module.css";
 
 type ViewState = "form" | "sent" | "not-allowed" | "waitlist-joined";
+
+const GENERIC_ERROR = "Something went wrong. Please try again.";
 
 export default function SignInPage() {
   const [email, setEmail] = useState("");
@@ -16,10 +18,26 @@ export default function SignInPage() {
   const [view, setView] = useState<ViewState>("form");
   const emailInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    // Failed magic links land here with ?error=. Show our own wording rather
+    // than echoing text from the URL.
+    if (new URLSearchParams(window.location.search).has("error")) {
+      setError("That sign-in link didn't work. Enter your email for a new one.");
+    }
+  }, []);
+
+  useEffect(() => {
+    // On touch screens this would open the keyboard over the page
+    if (view === "form" && window.matchMedia("(pointer: fine)").matches) {
+      emailInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [view]);
+
   const handleMagicLink = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    sendSparks(14);
 
     // Get email from input ref (more reliable with some browser automation)
     const emailValue = emailInputRef.current?.value || email;
@@ -29,28 +47,31 @@ export default function SignInPage() {
       setEmail(emailValue);
     }
 
-    // Send magic link via our custom API (uses Resend)
-    const response = await fetch('/api/auth/magic-link', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: emailValue }),
-    });
+    try {
+      // Send magic link via our custom API (uses Resend)
+      const response = await fetch('/api/auth/magic-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailValue }),
+      });
 
-    const data = await response.json();
+      const data = await response.json();
 
-    if (!response.ok) {
-      if (data.error === 'not_allowed') {
-        setLoading(false);
+      if (response.ok) {
+        igniteHearth();
+        setView("sent");
+      } else if (data.error === 'not_allowed') {
         setView("not-allowed");
-        return;
+      } else {
+        setError(data.error || GENERIC_ERROR);
       }
-      setError(data.error || 'Something went wrong');
+    } catch (err) {
+      console.error("Magic link error:", err);
+      setError(GENERIC_ERROR);
+    } finally {
       setLoading(false);
-      return;
+      stokeHearth(0);
     }
-
-    setView("sent");
-    setLoading(false);
   };
 
   const handleJoinWaitlist = async () => {
@@ -64,20 +85,20 @@ export default function SignInPage() {
         body: JSON.stringify({ email: email.toLowerCase() }),
       });
 
-      if (!response.ok) {
+      if (response.ok) {
+        igniteHearth();
+        setView("waitlist-joined");
+      } else {
         const message = await response.text();
         console.error("Waitlist error:", message);
-        setError(message || "Something went wrong. Please try again.");
-        setLoading(false);
-        return;
+        setError(message || GENERIC_ERROR);
       }
-
-      setView("waitlist-joined");
-      setLoading(false);
     } catch (err) {
       console.error("Waitlist catch error:", err);
-      setError("Something went wrong. Please try again.");
+      setError(GENERIC_ERROR);
+    } finally {
       setLoading(false);
+      stokeHearth(0);
     }
   };
 
@@ -87,234 +108,93 @@ export default function SignInPage() {
     setError(null);
   };
 
+  const errorMessage = error && (
+    <p id="sign-in-error" role="alert" className={styles.error}>
+      {error}
+    </p>
+  );
+
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-white">
+    <>
       {/* Handle auth redirects from magic links */}
       <AuthHandler />
 
-      <div className="w-full max-w-sm mx-auto px-6 relative z-10">
-        {/* Logo with pulsing dot */}
-        <div className="flex justify-center mb-10">
-          <HearthLogo />
-        </div>
-
-        {view === "sent" && (
-          // Magic link sent
-          <div className="text-center">
-            <div className="mb-6">
-              <h2 className="text-2xl font-medium tracking-tight text-gray-500 text-embossed">
-                Check your email
-              </h2>
-              <p className="mt-3 text-sm text-gray-500 text-embossed">
-                We sent a magic link to <span className="font-medium">{email}</span>
-              </p>
-              <p className="mt-1 text-sm text-gray-400 text-embossed">
-                Click the link to sign in
-              </p>
-            </div>
-            <button
-              onClick={resetForm}
-              className="text-sm transition-colors hover:opacity-70 cursor-pointer"
-              style={{ color: '#9ca3af' }}
-            >
-              Use a different email
-            </button>
-          </div>
-        )}
-
-        {view === "not-allowed" && (
-          // Not on allowlist
-          <div className="text-center">
-            <div className="mb-6">
-              <h2 className="text-2xl font-medium tracking-tight text-gray-500 text-embossed">
-                Not on the list yet
-              </h2>
-              <p className="mt-3 text-sm text-gray-500 text-embossed">
-                <span className="font-medium">{email}</span> isn&apos;t on our private beta list.
-              </p>
-              <p className="mt-1 text-sm text-gray-400 text-embossed">
-                Want to join the waitlist?
-              </p>
-            </div>
-            {error && (
-              <div className="p-3 rounded-lg bg-red-50/80 border border-red-200/50 mb-4">
-                <p className="text-sm text-red-700">{error}</p>
-              </div>
-            )}
-            <div className="space-y-3">
-              <button
-                onClick={handleJoinWaitlist}
-                disabled={loading}
-                className="group w-full h-12 relative rounded-lg overflow-hidden disabled:opacity-50 transition-all cursor-pointer"
-              >
-                {/* LiquidMetal - always visible as metallic border/background */}
-                <LiquidMetal
-                  shape="none"
-                  scale={1.5}
-                  rotation={0}
-                  speed={1}
-                  softness={0.05}
-                  repetition={1.5}
-                  shiftRed={0.3}
-                  shiftBlue={0.3}
-                  distortion={0.1}
-                  contour={0.4}
-                  angle={90}
-                  colorTint="#FFFFFF"
-                  className="absolute inset-0 w-full h-full bg-[#AAAAAC]"
-                />
-
-                {/* Inner overlay - creates metallic border effect, fades on hover */}
-                <div
-                  className="absolute inset-[3px] flex items-center justify-center opacity-100 group-hover:opacity-0 transition-opacity duration-200 overflow-hidden rounded-md bg-white"
-                >
-                  <span className="relative flex items-center justify-center h-full font-medium text-gray-500 text-embossed">
-                    {loading ? "Joining..." : "Join waitlist"}
-                  </span>
-                </div>
-
-                {/* Text for when hovering (on liquid metal) */}
-                <span className="absolute inset-0 flex items-center justify-center font-medium text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                  {loading ? "Joining..." : "Join waitlist"}
-                </span>
-              </button>
-              <button
-                onClick={resetForm}
-                className="text-sm transition-colors hover:opacity-70 cursor-pointer"
-                style={{ color: '#6b7280' }}
-              >
-                Try a different email
-              </button>
-            </div>
-          </div>
-        )}
-
-        {view === "waitlist-joined" && (
-          // Successfully joined waitlist
-          <div className="text-center">
-            <div className="mb-6">
-              <h2 className="text-2xl font-medium tracking-tight text-gray-500 text-embossed">
-                Chat soon
-              </h2>
-              <p className="mt-3 text-sm text-gray-500 text-embossed">
-                We&apos;ll notify <span className="font-medium">{email}</span> when you get access.
-              </p>
-              <p className="mt-1 text-sm text-gray-400 text-embossed">
-                Thanks for your interest in Hearth
-              </p>
-            </div>
-            <button
-              onClick={resetForm}
-              className="text-sm transition-colors hover:opacity-70 cursor-pointer"
-              style={{ color: '#6b7280' }}
-            >
-              Back to sign in
-            </button>
-          </div>
-        )}
-
+      <HearthStage step={view}>
         {view === "form" && (
-          // Initial form
           <>
-            <div className="text-center mb-8">
-              <h2 className="text-2xl font-medium tracking-tight text-gray-500 text-embossed">
-                Sign in
-              </h2>
-              <p className="mt-2 text-sm text-gray-400 text-embossed">
-                Play with Fire
-              </p>
-            </div>
-
-            <form onSubmit={handleMagicLink} className="space-y-5">
-              <div className="space-y-2">
-                <Label
-                  htmlFor="email"
-                  className="text-xs uppercase tracking-wider font-medium"
-                  style={{ color: '#6b7280' }}
-                >
-                  Email
-                </Label>
-                <Input
-                  ref={emailInputRef}
-                  id="email"
-                  type="email"
-                  defaultValue=""
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@company.com"
-                  required
-                  className="h-12 border transition-all bg-white"
-                  style={{
-                    borderColor: 'rgba(156, 163, 175, 0.3)',
-                  }}
-                />
-              </div>
-
-              {error && (
-                <div className="p-3 rounded-lg bg-red-50/80 border border-red-200/50">
-                  <p className="text-sm text-red-700">{error}</p>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="group w-full h-12 relative rounded-lg overflow-hidden disabled:opacity-50 transition-all cursor-pointer"
-              >
-                {/* LiquidMetal - always visible as metallic border/background */}
-                <LiquidMetal
-                  shape="none"
-                  scale={1.5}
-                  rotation={0}
-                  speed={1}
-                  softness={0.05}
-                  repetition={1.5}
-                  shiftRed={0.3}
-                  shiftBlue={0.3}
-                  distortion={0.1}
-                  contour={0.4}
-                  angle={90}
-                  colorTint="#FFFFFF"
-                  className="absolute inset-0 w-full h-full bg-[#AAAAAC]"
-                />
-
-                {/* Inner overlay - creates metallic border effect, fades on hover */}
-                <div
-                  className="absolute inset-[3px] flex items-center justify-center opacity-100 group-hover:opacity-0 transition-opacity duration-200 overflow-hidden rounded-md bg-white"
-                >
-                  <span className="relative flex items-center justify-center h-full font-medium text-gray-500 text-embossed">
-                    {loading ? (
-                      <span className="flex items-center gap-2">
-                        <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                        </svg>
-                        Checking...
-                      </span>
-                    ) : (
-                      "Continue"
-                    )}
-                  </span>
-                </div>
-
-                {/* Text for when hovering (on liquid metal) */}
-                <span className="absolute inset-0 flex items-center justify-center font-medium text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                  {loading ? (
-                    <span className="flex items-center gap-2">
-                      <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                      </svg>
-                      Checking...
-                    </span>
-                  ) : (
-                    "Continue"
-                  )}
-                </span>
-              </button>
+            <h1 className={styles.title}>Play with Fire</h1>
+            <p className={styles.lede}>Enter your email and we&apos;ll send you a sign-in link.</p>
+            <form onSubmit={handleMagicLink} className={styles.actions}>
+              <input
+                ref={emailInputRef}
+                type="email"
+                name="email"
+                aria-label="Email"
+                aria-describedby={error ? "sign-in-error" : undefined}
+                autoComplete="email"
+                placeholder="you@company.com"
+                required
+                defaultValue=""
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  sendSparks(1);
+                }}
+                className={styles.field}
+              />
+              {errorMessage}
+              <EmberButton type="submit" wide busy={loading}>
+                {loading ? "Kindling..." : "Continue"}
+              </EmberButton>
             </form>
           </>
         )}
-      </div>
-    </div>
+
+        {view === "sent" && (
+          <>
+            <h1 className={styles.title}>Check your email</h1>
+            <p className={styles.lede}>
+              We sent a magic link to <strong>{email}</strong>. Click the link to sign in.
+            </p>
+            <div className={styles.actions}>
+              <button type="button" onClick={resetForm} className={styles.quiet}>
+                Use a different email
+              </button>
+            </div>
+          </>
+        )}
+
+        {view === "not-allowed" && (
+          <>
+            <h1 className={styles.title}>Not on the list yet</h1>
+            <p className={styles.lede}>
+              <strong>{email}</strong> isn&apos;t on our private beta list. Want to join the waitlist?
+            </p>
+            <div className={styles.actions}>
+              {errorMessage}
+              <EmberButton type="button" wide onClick={handleJoinWaitlist} busy={loading}>
+                {loading ? "Joining..." : "Join waitlist"}
+              </EmberButton>
+              <button type="button" onClick={resetForm} className={styles.quiet}>
+                Try a different email
+              </button>
+            </div>
+          </>
+        )}
+
+        {view === "waitlist-joined" && (
+          <>
+            <h1 className={styles.title}>Chat soon</h1>
+            <p className={styles.lede}>
+              We&apos;ll notify <strong>{email}</strong> when you get access. Thanks for your interest in Hearth.
+            </p>
+            <div className={styles.actions}>
+              <button type="button" onClick={resetForm} className={styles.quiet}>
+                Back to sign in
+              </button>
+            </div>
+          </>
+        )}
+      </HearthStage>
+    </>
   );
 }
