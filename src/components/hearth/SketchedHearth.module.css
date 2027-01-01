@@ -1,0 +1,77 @@
+.sketch {
+  position: relative;
+  width: min(260px, 62vw);
+}
+
+.sketch svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Paper tooth: white specks over the lines, so they read as graphite instead of ink.
+   It is a static image, so it costs nothing while the strokes animate. */
+.sketch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='202'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 3.2 -1.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+.graphite {
+  stroke: #4d3d35;
+}
+
+.ember {
+  stroke: #c2673f;
+}
+
+/* Every path has pathLength 1, so one dash covers it and the offset hides it. */
+.stroke,
+.flame {
+  stroke-dasharray: 1 1.1;
+  stroke-dashoffset: 1.05;
+}
+
+.stroke {
+  animation: draw both cubic-bezier(0.45, 0.05, 0.35, 1);
+}
+
+.flame {
+  animation: flicker both infinite ease-in-out;
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes flicker {
+  0% {
+    stroke-dashoffset: 1.05;
+    opacity: 1;
+  }
+  32%,
+  68% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  99% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  100% {
+    stroke-dashoffset: 1.05;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stroke,
+  .flame {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

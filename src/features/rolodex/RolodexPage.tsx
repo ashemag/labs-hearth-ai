@@ -37,6 +37,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/Sheet";
 import ChatWidget from "@/components/ChatWidget";
+import SketchedHearth from "@/components/hearth/SketchedHearth";
 import type { Contact, RolodexList, ContextMenuState, DiscoveryResult, Note } from "./types";
 import CommandSearchModal from "./components/CommandSearchModal";
 import AddContactModal from "./components/AddContactModal";
@@ -1752,16 +1753,8 @@ export default function RolodexPage() {
 
     if (authLoading || (authenticated && loading)) {
         return (
-            <div className="min-h-screen bg-white" role="status" aria-label="Loading your people">
-                <div className="h-[60px]" />
-                <div className="mx-auto max-w-5xl animate-pulse space-y-6 px-5 pt-32 motion-reduce:animate-none sm:px-8 lg:pl-[240px]">
-                    {[44, 32, 52, 38, 46, 34].map((width) => (
-                        <div key={width} className="flex items-center gap-4">
-                            <div className="h-10 w-10 rounded-full bg-warm-200" />
-                            <div className="h-3 rounded-full bg-warm-200" style={{ width: `${width}%` }} />
-                        </div>
-                    ))}
-                </div>
+            <div className="flex min-h-screen items-center justify-center bg-white pb-16">
+                <SketchedHearth label="Loading your people" />
             </div>
         );
     }
