@@ -82,7 +82,7 @@ export function withUser<Params extends RouteParams = RouteParams>(
                 return apiError(error.message, error.status, error.body);
             }
 
-            console.error("API route error:", error);
+            console.error("Unexpected API route error", { method: req.method, type: error instanceof Error ? error.name : "unknown" });
             return apiError("Internal server error", 500);
         }
     };

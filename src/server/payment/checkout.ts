@@ -3,7 +3,12 @@ import { createHmac } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ApiError, serverError, type ServerSupabaseClient } from "@/server/api/route";
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+function getStripe() {
+    const key = process.env.STRIPE_SECRET_KEY;
+    if (!key) serverError("Checkout is unavailable");
+    return new Stripe(key);
+}
+
 const designPartnerAmountCents = 10000;
 const firstHundredLimit = 100;
 
@@ -154,7 +159,7 @@ export async function createDesignPartnerPaymentIntent(
         });
     }
 
-    const paymentIntent = await stripe.paymentIntents.create({
+    const paymentIntent = await getStripe().paymentIntents.create({
         amount: designPartnerAmountCents,
         currency: "usd",
         automatic_payment_methods: {
@@ -208,7 +213,7 @@ export async function completeDesignPartnerPayment(
         throw new ApiError("No pending payment found", 400);
     }
 
-    const paymentIntent = await stripe.paymentIntents.retrieve(
+    const paymentIntent = await getStripe().paymentIntents.retrieve(
         pendingPayment.stripe_payment_intent_id
     );
 

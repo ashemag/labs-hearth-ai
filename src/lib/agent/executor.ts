@@ -1,62 +1,72 @@
 // lib/agent/executor.ts
 // Executes tools called by the agent
 
-import { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateEmbedding, formatEmbeddingForSupabase } from "@/lib/embeddings";
-import { ToolName } from "./tools";
+import { isValidToolInput, type ToolName } from "./tools";
 
-interface ToolContext {
+export interface ToolContext {
     supabase: SupabaseClient;
     userId: string;
 }
 
-// Helper to find contact by name (fuzzy match)
+function firstRelated<T>(rows: T | T[] | null) {
+    return Array.isArray(rows) ? rows[0] : rows;
+}
+
+// Keep wildcard characters in user data from broadening a contact lookup.
+function contains(value: string) {
+    return `%${value.trim().replace(/[\\%_]/g, "\\$&").replaceAll("*", "\\%")}%`;
+}
+
 async function findContactByName(ctx: ToolContext, name: string) {
     const { data } = await ctx.supabase
         .from("people")
         .select("id, name")
         .eq("user_id", ctx.userId)
-        .ilike("name", `%${name}%`)
-        .limit(5);
+        .ilike("name", contains(name))
+        .limit(5).throwOnError();
     return data || [];
 }
 
-// Tool implementations
+function isKnownTool(name: string): name is ToolName {
+    return Object.hasOwn(handlers, name);
+}
+
 export async function executeTool(
-    toolName: ToolName,
-    input: Record<string, unknown>,
+    toolName: string,
+    input: unknown,
     ctx: ToolContext
 ): Promise<string> {
+    if (!isKnownTool(toolName) || !isValidToolInput(toolName, input)) {
+        return JSON.stringify({ error: "Unknown tool or invalid tool arguments" });
+    }
     try {
-        switch (toolName) {
-            case "search_notes":
-                return await searchNotes(ctx, input);
-            case "search_messages":
-                return await searchMessages(ctx, input);
-            case "get_contact":
-                return await getContact(ctx, input);
-            case "get_recent_messages":
-                return await getRecentMessages(ctx, input);
-            case "get_todos":
-                return await getTodos(ctx, input);
-            case "get_list_members":
-                return await getListMembers(ctx, input);
-            case "get_all_lists":
-                return await getAllLists(ctx);
-            case "get_compliments":
-                return await getCompliments(ctx, input);
-            case "search_contacts":
-                return await searchContacts(ctx, input);
-            case "get_contact_stats":
-                return await getContactStats(ctx, input);
-            default:
-                return JSON.stringify({ error: `Unknown tool: ${toolName}` });
+        const result = await handlers[toolName](ctx, input);
+        // Preserve valid JSON and allow the model to retry with a narrower query.
+        if (result.length > 48_000) {
+            return JSON.stringify({ error: "Too many results. Try a more specific lookup." });
         }
-    } catch (error) {
-        console.error(`Tool execution error (${toolName}):`, error);
+        return result;
+    } catch {
         return JSON.stringify({ error: `Failed to execute ${toolName}` });
     }
 }
+
+type ToolHandler = (ctx: ToolContext, input: Record<string, unknown>) => Promise<string>;
+
+const handlers: Record<ToolName, ToolHandler> = {
+    search_notes: searchNotes,
+    search_messages: searchMessages,
+    get_contact: getContact,
+    get_recent_messages: getRecentMessages,
+    get_todos: getTodos,
+    get_list_members: getListMembers,
+    get_all_lists: getAllLists,
+    get_compliments: getCompliments,
+    search_contacts: searchContacts,
+    get_contact_stats: getContactStats,
+};
 
 // --- Tool Implementations ---
 
@@ -70,7 +80,7 @@ async function searchNotes(ctx: ToolContext, input: Record<string, unknown>): Pr
         search_user_id: ctx.userId,
         match_threshold: 0.3,
         match_count: limit,
-    });
+    }).throwOnError();
 
     if (!results || results.length === 0) {
         return JSON.stringify({ results: [], message: "No matching notes found" });
@@ -81,17 +91,20 @@ async function searchNotes(ctx: ToolContext, input: Record<string, unknown>): Pr
     const { data: people } = await ctx.supabase
         .from("people")
         .select("id, name")
-        .in("id", peopleIds);
+        .eq("user_id", ctx.userId)
+        .in("id", peopleIds).throwOnError();
 
     const nameMap = new Map(people?.map((p: { id: number; name: string }) => [p.id, p.name]) || []);
 
-    const enriched = results.map((r: { people_id: number; note: string; source_type: string; created_at: string; similarity: number }) => ({
-        contact: nameMap.get(r.people_id) || "Unknown",
-        note: r.note,
-        source: r.source_type,
-        date: r.created_at,
-        relevance: Math.round(r.similarity * 100) + "%"
-    }));
+    const enriched = results
+        .filter((r: { people_id: number }) => nameMap.has(r.people_id))
+        .map((r: { people_id: number; note: string; source_type: string; created_at: string; similarity: number }) => ({
+            contact: nameMap.get(r.people_id) || "Unknown",
+            note: r.note,
+            source: r.source_type,
+            date: r.created_at,
+            relevance: Math.round(r.similarity * 100) + "%"
+        }));
 
     return JSON.stringify({ results: enriched });
 }
@@ -111,6 +124,7 @@ async function searchMessages(ctx: ToolContext, input: Record<string, unknown>):
             people:people_id (name)
         `)
         .eq("user_id", ctx.userId)
+        .eq("people.user_id", ctx.userId)
         .order("message_date", { ascending: false })
         .limit(limit);
 
@@ -121,23 +135,22 @@ async function searchMessages(ctx: ToolContext, input: Record<string, unknown>):
             dbQuery = dbQuery.in("people_id", contacts.map(c => c.id));
         } else {
             // Try matching by contact_name in imessages
-            dbQuery = dbQuery.ilike("contact_name", `%${contactName}%`);
+            dbQuery = dbQuery.ilike("contact_name", contains(contactName));
         }
     }
 
     if (query) {
-        dbQuery = dbQuery.ilike("message_text", `%${query}%`);
+        dbQuery = dbQuery.ilike("message_text", contains(query));
     }
 
-    const { data: messages } = await dbQuery;
+    const { data: messages } = await dbQuery.throwOnError();
 
     if (!messages || messages.length === 0) {
         return JSON.stringify({ results: [], message: "No messages found" });
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const formatted = messages.map((m: any) => ({
-        contact: m.people?.name || m.contact_name || "Unknown",
+    const formatted = messages.map((m) => ({
+        contact: firstRelated(m.people)?.name || m.contact_name || "Unknown",
         message: m.message_text,
         direction: m.is_from_me ? "sent" : "received",
         date: m.message_date
@@ -157,8 +170,10 @@ async function getContact(ctx: ToolContext, input: Record<string, unknown>): Pro
             linkedin_profile:people_linkedin_profiles (linkedin_url, headline, location)
         `)
         .eq("user_id", ctx.userId)
-        .ilike("name", `%${name}%`)
-        .limit(3);
+        .eq("x_profile.user_id", ctx.userId)
+        .eq("linkedin_profile.user_id", ctx.userId)
+        .ilike("name", contains(name))
+        .limit(3).throwOnError();
 
     if (!contacts || contacts.length === 0) {
         return JSON.stringify({ error: `No contact found matching "${name}"` });
@@ -172,14 +187,15 @@ async function getContact(ctx: ToolContext, input: Record<string, unknown>): Pro
         .eq("user_id", ctx.userId)
         .eq("people_id", contact.id)
         .order("created_at", { ascending: false })
-        .limit(5);
+        .limit(5).throwOnError();
 
     // Get lists this contact is in
     const { data: listMemberships } = await ctx.supabase
         .from("rolodex_list_members")
         .select("list:rolodex_lists (name, emoji)")
+        .eq("list.user_id", ctx.userId)
         .eq("user_id", ctx.userId)
-        .eq("people_id", contact.id);
+        .eq("people_id", contact.id).throwOnError();
 
     return JSON.stringify({
         contact: {
@@ -191,12 +207,10 @@ async function getContact(ctx: ToolContext, input: Record<string, unknown>): Pro
             addedOn: contact.created_at,
             twitter: contact.x_profile?.[0] || null,
             linkedin: contact.linkedin_profile?.[0] || null,
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            lists: listMemberships?.map((m: any) => m.list) || [],
+            lists: listMemberships?.map((m) => firstRelated(m.list)) || [],
             recentNotes: notes || []
         },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        otherMatches: contacts.slice(1).map((c: any) => c.name)
+        otherMatches: contacts.slice(1).map((c) => c.name)
     });
 }
 
@@ -215,7 +229,7 @@ async function getRecentMessages(ctx: ToolContext, input: Record<string, unknown
         .eq("user_id", ctx.userId)
         .eq("people_id", contacts[0].id)
         .order("message_date", { ascending: false })
-        .limit(limit);
+        .limit(limit).throwOnError();
 
     if (!messages || messages.length === 0) {
         return JSON.stringify({ contact: contacts[0].name, messages: [], message: "No messages found" });
@@ -242,6 +256,7 @@ async function getTodos(ctx: ToolContext, input: Record<string, unknown>): Promi
             people:people_id (name)
         `)
         .eq("user_id", ctx.userId)
+        .eq("people.user_id", ctx.userId)
         .order("due_date", { ascending: true, nullsFirst: false });
 
     if (!includeCompleted) {
@@ -250,21 +265,21 @@ async function getTodos(ctx: ToolContext, input: Record<string, unknown>): Promi
 
     if (contactName) {
         const contacts = await findContactByName(ctx, contactName);
-        if (contacts.length > 0) {
-            dbQuery = dbQuery.in("people_id", contacts.map(c => c.id));
+        if (!contacts.length) {
+            return JSON.stringify({ error: "No matching contacts found" });
         }
+        dbQuery = dbQuery.in("people_id", contacts.map(c => c.id));
     }
 
-    const { data: todos } = await dbQuery;
+    const { data: todos } = await dbQuery.throwOnError();
 
     if (!todos || todos.length === 0) {
         return JSON.stringify({ todos: [], message: "No todos found" });
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const formatted = todos.map((t: any) => ({
+    const formatted = todos.map((t) => ({
         task: t.task,
-        contact: t.people?.name || "Unknown",
+        contact: firstRelated(t.people)?.name || "Unknown",
         dueDate: t.due_date,
         completed: t.completed
     }));
@@ -280,8 +295,8 @@ async function getListMembers(ctx: ToolContext, input: Record<string, unknown>):
         .from("rolodex_lists")
         .select("id, name, emoji, color")
         .eq("user_id", ctx.userId)
-        .ilike("name", `%${listName}%`)
-        .limit(1);
+        .ilike("name", contains(listName))
+        .limit(1).throwOnError();
 
     if (!lists || lists.length === 0) {
         return JSON.stringify({ error: `No list found matching "${listName}"` });
@@ -294,14 +309,14 @@ async function getListMembers(ctx: ToolContext, input: Record<string, unknown>):
         .from("rolodex_list_members")
         .select("people:people_id (id, name, custom_bio)")
         .eq("user_id", ctx.userId)
-        .eq("list_id", list.id);
+        .eq("people.user_id", ctx.userId)
+        .eq("list_id", list.id).throwOnError();
 
     return JSON.stringify({
         list: { name: list.name, emoji: list.emoji },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        members: members?.map((m: any) => ({
-            name: m.people?.name,
-            bio: m.people?.custom_bio
+        members: members?.map((m) => ({
+            name: firstRelated(m.people)?.name,
+            bio: firstRelated(m.people)?.custom_bio
         })) || []
     });
 }
@@ -312,7 +327,7 @@ async function getAllLists(ctx: ToolContext): Promise<string> {
         .select("name, emoji, color")
         .eq("user_id", ctx.userId)
         .order("pinned", { ascending: false })
-        .order("name", { ascending: true });
+        .order("name", { ascending: true }).throwOnError();
 
     return JSON.stringify({ lists: lists || [] });
 }
@@ -327,24 +342,25 @@ async function getCompliments(ctx: ToolContext, input: Record<string, unknown>):
             people:people_id (name)
         `)
         .eq("user_id", ctx.userId)
+        .eq("people.user_id", ctx.userId)
         .order("received_at", { ascending: false, nullsFirst: false });
 
     if (contactName) {
         const contacts = await findContactByName(ctx, contactName);
-        if (contacts.length > 0) {
-            dbQuery = dbQuery.in("people_id", contacts.map(c => c.id));
+        if (!contacts.length) {
+            return JSON.stringify({ error: "No matching contacts found" });
         }
+        dbQuery = dbQuery.in("people_id", contacts.map(c => c.id));
     }
 
-    const { data: compliments } = await dbQuery.limit(20);
+    const { data: compliments } = await dbQuery.limit(20).throwOnError();
 
     if (!compliments || compliments.length === 0) {
         return JSON.stringify({ compliments: [], message: "No compliments found" });
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const formatted = compliments.map((c: any) => ({
-        contact: c.people?.name || "Unknown",
+    const formatted = compliments.map((c) => ({
+        contact: firstRelated(c.people)?.name || "Unknown",
         compliment: c.compliment,
         context: c.context,
         date: c.received_at
@@ -355,7 +371,8 @@ async function getCompliments(ctx: ToolContext, input: Record<string, unknown>):
 
 async function searchContacts(ctx: ToolContext, input: Record<string, unknown>): Promise<string> {
     const query = input.query as string;
-    const searchTerm = `%${query}%`;
+    // PostgREST's raw .or() grammar requires a quoted literal for commas and parentheses.
+    const searchTerm = JSON.stringify(contains(query));
 
     // Search across multiple fields
     const { data: contacts } = await ctx.supabase
@@ -366,8 +383,10 @@ async function searchContacts(ctx: ToolContext, input: Record<string, unknown>):
             linkedin_profile:people_linkedin_profiles (headline, location)
         `)
         .eq("user_id", ctx.userId)
+        .eq("x_profile.user_id", ctx.userId)
+        .eq("linkedin_profile.user_id", ctx.userId)
         .or(`name.ilike.${searchTerm},custom_bio.ilike.${searchTerm},custom_location.ilike.${searchTerm}`)
-        .limit(15);
+        .limit(15).throwOnError();
 
     if (!contacts || contacts.length === 0) {
         return JSON.stringify({ results: [], message: "No contacts found matching your search" });
@@ -400,23 +419,23 @@ async function getContactStats(ctx: ToolContext, input: Record<string, unknown>)
             .from("people_imessages")
             .select("id", { count: "exact", head: true })
             .eq("user_id", ctx.userId)
-            .eq("people_id", contact.id),
+            .eq("people_id", contact.id).throwOnError(),
         ctx.supabase
             .from("people_notes")
             .select("id", { count: "exact", head: true })
             .eq("user_id", ctx.userId)
-            .eq("people_id", contact.id),
+            .eq("people_id", contact.id).throwOnError(),
         ctx.supabase
             .from("rolodex_todos")
             .select("id", { count: "exact", head: true })
             .eq("user_id", ctx.userId)
             .eq("people_id", contact.id)
-            .eq("completed", false),
+            .eq("completed", false).throwOnError(),
         ctx.supabase
             .from("people_compliments")
             .select("id", { count: "exact", head: true })
             .eq("user_id", ctx.userId)
-            .eq("people_id", contact.id)
+            .eq("people_id", contact.id).throwOnError()
     ]);
 
     // Get last message date
@@ -426,7 +445,7 @@ async function getContactStats(ctx: ToolContext, input: Record<string, unknown>)
         .eq("user_id", ctx.userId)
         .eq("people_id", contact.id)
         .order("message_date", { ascending: false })
-        .limit(1);
+        .limit(1).throwOnError();
 
     return JSON.stringify({
         contact: contact.name,

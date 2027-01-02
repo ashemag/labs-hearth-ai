@@ -1,9 +1,9 @@
 // lib/agent/tools.ts
 // Tool definitions for the Hearth chat agent
 
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 
-export const AGENT_TOOLS: Anthropic.Tool[] = [
+export const AGENT_TOOLS = [
     {
         name: "search_notes",
         description: "Semantic search across all notes about contacts. Use this to find information based on meaning, not just keywords. Good for questions like 'What do I know about X?' or 'Who is interested in Y?'",
@@ -159,7 +159,7 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
             required: ["contact_name"]
         }
     }
-];
+] satisfies (Anthropic.Tool & { name: ToolName })[];
 
 // Tool name type for type safety
 export type ToolName =
@@ -173,3 +173,18 @@ export type ToolName =
     | "get_compliments"
     | "search_contacts"
     | "get_contact_stats";
+
+export function isValidToolInput(toolName: string, input: unknown): input is Record<string, unknown> {
+    const tool = AGENT_TOOLS.find(tool => tool.name === toolName);
+    if (!tool || !input || typeof input !== "object" || Array.isArray(input)) return false;
+    const { properties, required } = tool.input_schema;
+    if (required.some(key => !Object.hasOwn(input, key))) return false;
+
+    return Object.entries(input).every(([key, value]) => {
+        const property = Object.entries(properties).find(([name]) => name === key)?.[1];
+        if (!property || typeof value !== property.type) return false;
+        if (typeof value === "number") return Number.isSafeInteger(value) && value > 0;
+        if (typeof value === "string") return value.trim().length > 0 && value.length <= 8_000;
+        return typeof value === "boolean";
+    });
+}

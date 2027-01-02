@@ -1,7 +1,6 @@
 import { decrypt, encrypt } from "@/lib/crypto";
 import { badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
-
-const allowedProviders = ["anthropic", "openai", "google", "mistral", "groq", "openrouter"] as const;
+import { supportsProvider } from "@/server/ai/providers";
 
 export async function getUserAiSettings(supabase: ServerSupabaseClient, userId: string) {
     const { data, error } = await supabase
@@ -48,7 +47,7 @@ export async function saveUserAiSettings(
         badRequest("Provider is required");
     }
 
-    if (!allowedProviders.includes(provider as typeof allowedProviders[number])) {
+    if (!supportsProvider(provider)) {
         badRequest("Invalid provider");
     }
 
