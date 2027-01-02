@@ -120,7 +120,11 @@ export default function RolodexPage() {
     const [editLocation, setEditLocation] = useState("");
     const [editLocationLoading, setEditLocationLoading] = useState(false);
     const [locationSuggestionIndex, setLocationSuggestionIndex] = useState(0);
-    const [activeList, setActiveList] = useState<ActiveList>("curated");
+    const [defaultListId, setDefaultListId] = useState<number | null>(null);
+    // Null until the person picks a view, which shows the default the page loaded with.
+    const [chosenList, setActiveList] = useState<ActiveList | null>(null);
+    const openingList = lists.find((list) => list.id === user?.defaultListId);
+    const activeList: ActiveList = chosenList ?? openingList?.id ?? "curated";
     const [showNewListInput, setShowNewListInput] = useState(false);
     const [newListName, setNewListName] = useState("");
     const [creatingList, setCreatingList] = useState(false);
@@ -280,6 +284,10 @@ export default function RolodexPage() {
     const openList = lists.find((list) => list.id === activeList);
     const funnel = isFunnel(openList) ? openList : undefined;
     const isFunnelOpen = !!funnel;
+
+    useEffect(() => {
+        setDefaultListId(user?.defaultListId ?? null);
+    }, [user?.defaultListId]);
 
     const contactGroups = useMemo(() => {
         const visibleContacts = getVisibleContacts({
@@ -1208,6 +1216,20 @@ export default function RolodexPage() {
             setPinned(pinned);
             if (leavesList) setActiveList((current) => (current === "curated" ? id : current));
             toast.error(`Couldn’t ${pinned ? "unpin" : "pin"} “${name}”`);
+        }
+    };
+
+    const handleToggleDefaultList = async ({ id, name }: RolodexList) => {
+        const previous = defaultListId;
+        const next = previous === id ? null : id;
+
+        setDefaultListId(next);
+        try {
+            await requestJson("/api/user/default-list", "PUT", { list_id: next });
+            toast(next ? `Hearth now opens on “${name}”` : "Hearth now opens on Curated");
+        } catch {
+            setDefaultListId((current) => (current === next ? previous : current));
+            toast.error("Couldn’t change the default view. Please try again.");
         }
     };
 
@@ -2700,6 +2722,8 @@ export default function RolodexPage() {
                                 onCreateFunnel={handleCreateFunnel}
                                 onUpdateList={handleUpdateList}
                                 onTogglePin={handleToggleListPin}
+                                defaultListId={defaultListId}
+                                onToggleDefault={handleToggleDefaultList}
                                 onDeleteList={handleDeleteList}
                                 hiddenListIds={hiddenListIds}
                                 setHiddenListIds={setHiddenListIds}

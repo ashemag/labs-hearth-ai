@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ChevronDown, Compass, EyeOff, Filter, Loader2, Plus } from "lucide-react";
+import { ChevronDown, Compass, EyeOff, Filter, Home, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,8 @@ interface ListTabsProps {
     onCreateFunnel: (funnel: ListUpdates) => Promise<void>;
     onUpdateList: (listId: number, updates: ListUpdates) => Promise<void>;
     onTogglePin: (list: RolodexList) => void;
+    defaultListId: number | null;
+    onToggleDefault: (list: RolodexList) => void;
     onDeleteList: (listId: number) => Promise<void>;
     hiddenListIds: Set<number>;
     setHiddenListIds: React.Dispatch<React.SetStateAction<Set<number>>>;
@@ -44,6 +46,8 @@ export default function ListTabs({
     onCreateFunnel,
     onUpdateList,
     onTogglePin,
+    defaultListId,
+    onToggleDefault,
     onDeleteList,
     hiddenListIds,
     setHiddenListIds,
@@ -115,6 +119,8 @@ export default function ListTabs({
                                     onEdit={() => openDialog("edit", list)}
                                     onDelete={() => openDialog("delete", list)}
                                     onTogglePin={() => onTogglePin(list)}
+                                    isDefault={list.id === defaultListId}
+                                    onToggleDefault={() => onToggleDefault(list)}
                                     className="h-7 w-7"
                                 />
                             )}
@@ -161,6 +167,9 @@ export default function ListTabs({
                                                 <span className="truncate">{list.name}</span>
                                                 <span className="tabular-nums text-gray-500">{list.member_count}</span>
                                             </button>
+                                            {list.id === defaultListId && (
+                                                <Home className="mr-1 h-3.5 w-3.5 shrink-0 text-gray-500" aria-label="Default view" />
+                                            )}
                                             {isHidden && (
                                                 <EyeOff className="h-3.5 w-3.5 shrink-0 text-gray-500" aria-label="Hidden" />
                                             )}
@@ -169,6 +178,8 @@ export default function ListTabs({
                                                 onEdit={() => openDialog("edit", list)}
                                                 onDelete={() => openDialog("delete", list)}
                                                 onTogglePin={() => onTogglePin(list)}
+                                                isDefault={list.id === defaultListId}
+                                                onToggleDefault={() => onToggleDefault(list)}
                                                 isHidden={isHidden}
                                                 onToggleHidden={() => setHiddenListIds((prev) => {
                                                     const next = new Set(prev);

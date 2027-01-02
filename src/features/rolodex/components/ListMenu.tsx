@@ -1,4 +1,4 @@
-import { Eye, EyeOff, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Home, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -14,6 +14,8 @@ interface ListMenuProps {
     onEdit: () => void;
     onDelete: () => void;
     onTogglePin: () => void;
+    isDefault: boolean;
+    onToggleDefault: () => void;
     isHidden?: boolean;
     onToggleHidden?: () => void;
     open?: boolean;
@@ -28,6 +30,8 @@ export default function ListMenu({
     onEdit,
     onDelete,
     onTogglePin,
+    isDefault,
+    onToggleDefault,
     isHidden,
     onToggleHidden,
     open,
@@ -48,7 +52,7 @@ export default function ListMenu({
             <DropdownMenuContent
                 align="start"
                 collisionPadding={12}
-                className="w-48 rounded-xl border-gray-200 p-1.5 shadow-lg shadow-gray-900/5"
+                className="w-56 rounded-xl border-gray-200 p-1.5 shadow-lg shadow-gray-900/5"
             >
                 <DropdownMenuItem className={item} onSelect={onEdit}>
                     <Pencil />
@@ -57,6 +61,10 @@ export default function ListMenu({
                 <DropdownMenuItem className={item} onSelect={onTogglePin}>
                     {list.pinned ? <PinOff /> : <Pin />}
                     {list.pinned ? "Unpin from the top" : "Pin to the top"}
+                </DropdownMenuItem>
+                <DropdownMenuItem className={item} onSelect={onToggleDefault}>
+                    <Home />
+                    {isDefault ? "Remove as default view" : "Make default view"}
                 </DropdownMenuItem>
                 {onToggleHidden && (
                     <DropdownMenuItem className={item} onSelect={onToggleHidden}>
