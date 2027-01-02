@@ -1,22 +1,11 @@
 .sketch {
-  position: relative;
-  width: min(260px, 62vw);
+  width: 48px;
 }
 
 .sketch svg {
   display: block;
   width: 100%;
   height: auto;
-}
-
-/* Paper tooth: white specks over the lines, so they read as graphite instead of ink.
-   It is a static image, so it costs nothing while the strokes animate. */
-.sketch::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='202'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 3.2 -1.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
 }
 
 .graphite {
