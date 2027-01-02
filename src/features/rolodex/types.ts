@@ -112,6 +112,8 @@ export interface RolodexList {
     member_ids: number[];
 }
 
+export type ListUpdates = Partial<Pick<RolodexList, "name" | "emoji" | "pinned">>;
+
 export interface ObjectiveRule {
     id: number;
     rule_text: string;
