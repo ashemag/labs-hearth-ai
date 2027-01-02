@@ -1,16 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
-import type { Contact, ContextMenuState } from "../types";
+import type { Contact } from "../types";
 
 interface UseRolodexPageEffectsInput {
     selectedContactId: number | null;
     noteInputRef: React.RefObject<HTMLTextAreaElement>;
     setGeneratingSummaryFor: React.Dispatch<React.SetStateAction<number | null>>;
     setContacts: React.Dispatch<React.SetStateAction<Contact[]>>;
-    setContextMenu: React.Dispatch<React.SetStateAction<ContextMenuState | null>>;
-    setListContextMenu: React.Dispatch<React.SetStateAction<{ x: number; y: number; listId: number } | null>>;
-    setShowListSubmenu: React.Dispatch<React.SetStateAction<boolean>>;
     setSelectedContacts: React.Dispatch<React.SetStateAction<Set<number>>>;
     showTodoSheet: boolean;
     showTodoNameDropdown: boolean;
@@ -25,9 +22,6 @@ export function useRolodexPageEffects({
     noteInputRef,
     setGeneratingSummaryFor,
     setContacts,
-    setContextMenu,
-    setListContextMenu,
-    setShowListSubmenu,
     setSelectedContacts,
     showTodoSheet,
     showTodoNameDropdown,
@@ -71,31 +65,12 @@ export function useRolodexPageEffects({
     }, [noteInputRef, selectedContactId, setContacts, setGeneratingSummaryFor]);
 
     useEffect(() => {
-        const handleClick = (event: MouseEvent) => {
-            const target = event.target as HTMLElement | null;
-            if (target?.closest("[data-rolodex-context-menu='true'], [data-rolodex-list-context-menu='true'], [data-rolodex-menu-trigger='true']")) {
-                return;
-            }
-            setContextMenu(null);
-            setListContextMenu(null);
-            setShowListSubmenu(false);
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setSelectedContacts(new Set());
         };
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape") {
-                setContextMenu(null);
-                setListContextMenu(null);
-                setShowListSubmenu(false);
-                setSelectedContacts(new Set());
-            }
-        };
-
-        document.addEventListener("click", handleClick);
         document.addEventListener("keydown", handleKeyDown);
-        return () => {
-            document.removeEventListener("click", handleClick);
-            document.removeEventListener("keydown", handleKeyDown);
-        };
-    }, [setContextMenu, setListContextMenu, setSelectedContacts, setShowListSubmenu]);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [setSelectedContacts]);
 
     useEffect(() => {
         localStorage.setItem("rolodex-todo-sheet-open", showTodoSheet ? "true" : "false");

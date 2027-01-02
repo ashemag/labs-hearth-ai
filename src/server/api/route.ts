@@ -56,7 +56,7 @@ export function withUser<Params extends RouteParams = RouteParams>(
     ) => Promise<NextResponse>,
     { requirePayment = true, allowBearer = false, unauthorizedRedirect }: RouteAccessOptions = {}
 ) {
-    return async function authenticatedRoute(req: NextRequest, route: { params: Params }) {
+    return async function authenticatedRoute(req: NextRequest, route: { params: Promise<Params> }) {
         const authorization = allowBearer ? req.headers.get("authorization") : null;
         const token = authorization?.match(/^Bearer ([^\s]+)$/i)?.[1];
         if (authorization !== null && !token) {
@@ -74,7 +74,7 @@ export function withUser<Params extends RouteParams = RouteParams>(
         }
 
         try {
-            const response = await handler(req, { supabase, user: access.user }, route);
+            const response = await handler(req, { supabase, user: access.user }, { params: await route.params });
             response.headers.set("Cache-Control", "private, no-store");
             return response;
         } catch (error) {

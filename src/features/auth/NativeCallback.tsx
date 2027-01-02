@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 const apps = {
@@ -59,7 +60,7 @@ export function NativeCallback({ app }: { app: keyof typeof apps }) {
           </>
         )}
         {(status === "retry" || status === "invalid") && (
-          <a href="/" className="block mt-4 text-sm text-gray-600 underline">Go to Hearth</a>
+          <Link href="/" prefetch={false} className="block mt-4 text-sm text-gray-600 underline">Go to Hearth</Link>
         )}
       </div>
     </div>

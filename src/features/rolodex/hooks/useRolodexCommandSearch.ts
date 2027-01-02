@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+import type { ActiveList } from "../grouping";
 import type { Contact, RolodexList } from "../types";
 import { createContactSearchIndex, normalizeSearchText } from "../search";
 
@@ -15,15 +16,15 @@ interface SemanticSearchResult {
 
 interface UseRolodexCommandSearchInput {
     contacts: Contact[];
-    setLists: React.Dispatch<React.SetStateAction<RolodexList[]>>;
-    setActiveList: React.Dispatch<React.SetStateAction<number | "all" | "curated">>;
+    createList: (input: { name: string; people_ids: number[] }) => Promise<RolodexList>;
+    setActiveList: (list: ActiveList) => void;
     setSearchQuery: React.Dispatch<React.SetStateAction<string>>;
     setSelectedContactId: React.Dispatch<React.SetStateAction<number | null>>;
 }
 
 export function useRolodexCommandSearch({
     contacts,
-    setLists,
+    createList,
     setActiveList,
     setSearchQuery,
     setSelectedContactId,
@@ -168,31 +169,18 @@ export function useRolodexCommandSearch({
 
         setCreatingSearchList(true);
         try {
-            const res = await fetch("/api/rolodex/lists", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ name: name.trim(), people_ids: memberIds }),
-            });
-            const data = await res.json();
-
-            if (!res.ok || !data.list) {
-                throw new Error(data.error || "Failed to create list");
-            }
-
-            setLists((prev) => [...prev, data.list].sort((a, b) => a.name.localeCompare(b.name)));
-            setActiveList(data.list.id);
+            const list = await createList({ name: name.trim(), people_ids: memberIds });
             setShowCommandSearch(false);
             startTransition(() => setCommandSearchQuery(""));
             setCommandSearchIndex(0);
-            toast(`Created "${data.list.name}" with ${memberIds.length} contact${memberIds.length === 1 ? "" : "s"}`);
+            toast(`Created "${list.name}" with ${memberIds.length} contact${memberIds.length === 1 ? "" : "s"}`);
         } catch (error) {
             console.error("Error creating list from search:", error);
             toast.error("Couldn't create list from search");
         } finally {
             setCreatingSearchList(false);
         }
-    }, [commandSearchState.matchedContactIds, setActiveList, setLists, startTransition]);
+    }, [commandSearchState.matchedContactIds, createList, startTransition]);
 
     return {
         showCommandSearch,

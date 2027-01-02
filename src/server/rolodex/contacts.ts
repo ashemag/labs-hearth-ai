@@ -1,8 +1,7 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { isLinkedInUrl, fetchLinkedInProfile } from "@/lib/linkedin";
-import { isXHandle, extractXUsername, fetchXProfile } from "@/lib/x";
+import { extractXUsername } from "@/lib/x";
+import { loadXProfile, saveXProfile } from "@/server/rolodex/x-profile";
 import { normalizeLocation } from "@/lib/location/normalize";
-import { downloadAndStoreContactProfileImage } from "@/lib/profile-image-import";
 import { buildPrivateMediaUrl, normalizePrivateMediaUrl } from "@/lib/storage-urls";
 import { ApiError, badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
 
@@ -287,7 +286,7 @@ export async function createContact(
     userId: string,
     input: { handle?: string; name?: string }
 ) {
-    if (input.name && !input.handle) {
+    if (input.name?.trim() && !input.handle) {
         return createNameOnlyContact(supabase, userId, input.name.trim());
     }
 
@@ -301,11 +300,7 @@ export async function createContact(
         return createLinkedInContact(supabase, userId, handle);
     }
 
-    if (isXHandle(handle)) {
-        return createXContact(supabase, userId, handle);
-    }
-
-    return createNameOnlyContact(supabase, userId, handle);
+    return createXContact(supabase, userId, handle);
 }
 
 async function createNameOnlyContact(
@@ -327,7 +322,6 @@ async function createNameOnlyContact(
         serverError("Failed to create contact");
     }
 
-    console.log(`Created contact: ${name}`);
     return emptyContact(person);
 }
 
@@ -353,7 +347,6 @@ async function createLinkedInContact(
         }
     }
 
-    console.log(`[LinkedIn] Fetching profile for new contact: ${linkedinUrl}`);
     const linkedInProfile = await fetchLinkedInProfile(linkedinUrl);
 
     if (!linkedInProfile) {
@@ -388,14 +381,9 @@ async function createLinkedInContact(
 
     if (profileError) {
         console.error("Error creating LinkedIn profile:", profileError);
-        await supabase.from("people").delete().eq("id", person.id);
+        await supabase.from("people").delete().eq("id", person.id).eq("user_id", userId);
         serverError("Failed to link LinkedIn profile");
     }
-
-    console.log(`Imported LinkedIn profile for ${linkedInProfile.fullName}`, {
-        hasImage: !!linkedInProfile.profileImageUrl,
-        hasHeadline: !!linkedInProfile.headline,
-    });
 
     return {
         ...emptyContact(person),
@@ -419,99 +407,27 @@ async function createXContact(
         badRequest("Invalid X handle or URL");
     }
 
-    const { data: existingProfile } = await supabase
-        .from("people_x_profiles")
-        .select("people_id")
-        .eq("user_id", userId)
-        .ilike("username", username)
-        .single();
-
-    if (existingProfile) {
-        duplicateContact(existingProfile.people_id);
-    }
-
-    console.log(`[X] Fetching profile for new contact: @${username}`);
-    const xProfile = await fetchXProfile(handle);
-
-    if (!xProfile) {
-        throw new ApiError("Could not fetch X profile. Please try again.", 404);
-    }
-
-    const { data: person, error: personError } = await supabase
+    const account = await loadXProfile(supabase, userId, username);
+    const { data: person, error } = await supabase
         .from("people")
-        .insert({
-            user_id: userId,
-            name: xProfile.displayName,
-        })
+        .insert({ user_id: userId, name: account.profile.display_name })
         .select()
         .single();
 
-    if (personError) {
-        console.error("Error creating person:", personError);
-        serverError("Failed to create contact");
-    }
+    if (error) serverError("Failed to create contact");
 
-    const uploadedImageUrl = await downloadAndStoreContactProfileImage(
-        supabase as SupabaseClient,
-        userId,
-        person.id,
-        xProfile.profileImageUrl,
-        "x"
-    );
-
-    if (uploadedImageUrl) {
-        await supabase
+    try {
+        const linked = await saveXProfile(supabase, userId, person, account);
+        return { ...emptyContact(person), ...linked };
+    } catch (error) {
+        const { error: rollbackError } = await supabase
             .from("people")
-            .update({ custom_profile_image_url: uploadedImageUrl })
+            .delete()
             .eq("id", person.id)
             .eq("user_id", userId);
+        if (rollbackError) console.error("Could not roll back contact creation", rollbackError.code);
+        throw error;
     }
-
-    const normalizedLocation = normalizeLocation(xProfile.location);
-    const tempXUserId = `manual_${username.toLowerCase()}_${Date.now()}`;
-    const { error: profileError } = await supabase
-        .from("people_x_profiles")
-        .insert({
-            user_id: userId,
-            people_id: person.id,
-            x_user_id: tempXUserId,
-            username: xProfile.username,
-            display_name: xProfile.displayName,
-            bio: xProfile.bio,
-            profile_image_url: uploadedImageUrl || xProfile.profileImageUrl,
-            location: normalizedLocation,
-            last_synced_at: new Date().toISOString(),
-        });
-
-    if (profileError) {
-        console.error("Error creating X profile:", profileError);
-        await supabase.from("people").delete().eq("id", person.id);
-        serverError("Failed to link X profile");
-    }
-
-    console.log(`Imported X profile for @${xProfile.username}`, {
-        displayName: xProfile.displayName,
-        hasBio: !!xProfile.bio,
-        hasLocation: !!xProfile.location,
-        hasAvatar: !!uploadedImageUrl || !!xProfile.profileImageUrl,
-        storedAvatar: !!uploadedImageUrl,
-    });
-
-    return {
-        ...emptyContact(person),
-        custom_profile_image_url: uploadedImageUrl || null,
-        x_profile: {
-            username: xProfile.username,
-            display_name: xProfile.displayName,
-            bio: xProfile.bio,
-            profile_image_url: uploadedImageUrl || xProfile.profileImageUrl,
-            followers_count: null,
-            following_count: null,
-            verified: false,
-            website_url: null,
-            location: normalizedLocation,
-        },
-    };
 }
 
 export async function deleteContact(
@@ -529,8 +445,6 @@ export async function deleteContact(
         console.error("Error deleting contact:", error);
         serverError("Failed to delete contact");
     }
-
-    console.log(`Deleted contact ${contactId}`);
 }
 
 export async function updateContact(
@@ -619,13 +533,15 @@ export async function checkContactExists(
     }
 
     if (input.xUsername) {
-        const cleanUsername = input.xUsername.replace(/^@/, "").toLowerCase();
+        const cleanUsername = extractXUsername(input.xUsername);
+        if (!cleanUsername) badRequest("Invalid X handle or URL");
         const { data: existingXProfile } = await supabase
             .from("people_x_profiles")
             .select("people_id")
             .eq("user_id", userId)
-            .ilike("username", cleanUsername)
-            .single();
+            .eq("username", cleanUsername)
+            .limit(1)
+            .maybeSingle();
 
         if (existingXProfile) {
             return {
@@ -735,7 +651,6 @@ export async function uploadContactProfileImage(
         serverError("Failed to update contact");
     }
 
-    console.log(`Uploaded profile image for contact ${input.contactId}`);
     return imageUrl;
 }
 
@@ -764,6 +679,4 @@ export async function removeContactProfileImage(
             .from("contact-images")
             .remove([`${userId}/${contactId}/profile.${ext}`]);
     }
-
-    console.log(`Removed profile image for contact ${contactId}`);
 }

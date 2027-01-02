@@ -3,8 +3,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { ChevronDown, MoreHorizontal } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { formatTimeAgo, type Contact } from "../types";
+import { notStartedLabel } from "../funnel";
+import { formatTimeAgo, type Contact, type RolodexList } from "../types";
 import {
     getContactDescription,
     getContactLocation,
@@ -21,9 +23,13 @@ interface ContactGroupsProps {
     onRowClick: (contactId: number, e: React.MouseEvent, orderedIds: number[]) => void;
     onRowMenu: (contactId: number, e: React.MouseEvent) => void;
     renderNoteWithMentions: (noteText: string) => React.ReactNode;
+    /** The open funnel, which gives every row a stage picker. */
+    funnel?: RolodexList;
+    onStageChange: (contactId: number, stageId: number | null) => void;
 }
 
-function ContactAvatar({ contact }: { contact: Contact }) {
+export function ContactAvatar({ contact, size = "default" }: { contact: Contact; size?: "default" | "sm" }) {
+    const sizeClass = size === "sm" ? "h-6 w-6 text-[10px]" : "h-10 w-10 text-[13px]";
     const imageUrl = contact.custom_profile_image_url
         || contact.x_profile?.profile_image_url
         || contact.linkedin_profile?.profile_image_url
@@ -43,7 +49,7 @@ function ContactAvatar({ contact }: { contact: Contact }) {
         return (
             <span
                 aria-hidden="true"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[13px] font-medium text-gray-600"
+                className={cn("flex shrink-0 items-center justify-center rounded-full bg-gray-100 font-medium text-gray-600", sizeClass)}
             >
                 {initials}
             </span>
@@ -60,12 +66,47 @@ function ContactAvatar({ contact }: { contact: Contact }) {
             decoding="async"
             unoptimized
             onError={() => setImageFailed(true)}
-            className="h-10 w-10 shrink-0 rounded-full object-cover"
+            className={cn("shrink-0 rounded-full object-cover", sizeClass)}
         />
     );
 }
 
+const noStage = "none";
+
+function StagePicker({ contact, stages, stageId, onChange }: {
+    contact: Contact;
+    stages: RolodexList["stages"];
+    stageId: number | null;
+    onChange: (contactId: number, stageId: number | null) => void;
+}) {
+    return (
+        // Clicks in the menu bubble to the row through React, and would open the profile.
+        <div className="w-28 shrink-0 sm:w-44" onClick={(e) => e.stopPropagation()}>
+            <Select
+                value={stageId ? String(stageId) : noStage}
+                onValueChange={(value) => onChange(contact.id, value === noStage ? null : Number(value))}
+            >
+                <SelectTrigger
+                    aria-label={`Stage for ${contact.name}`}
+                    className={cn("bg-white text-[13px]", stageId ? "text-gray-900" : "text-gray-500")}
+                >
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value={noStage}>{notStartedLabel}</SelectItem>
+                    {stages.map((stage) => (
+                        <SelectItem key={stage.id} value={String(stage.id)}>{stage.name}</SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+        </div>
+    );
+}
+
 interface ContactRowProps {
+    stages?: RolodexList["stages"];
+    stageId: number | null;
+    onStageChange: (contactId: number, stageId: number | null) => void;
     contact: Contact;
     isSelected: boolean;
     isOpen: boolean;
@@ -76,6 +117,9 @@ interface ContactRowProps {
 }
 
 const ContactRow = memo(function ContactRow({
+    stages,
+    stageId,
+    onStageChange,
     contact,
     isSelected,
     isOpen,
@@ -108,7 +152,7 @@ const ContactRow = memo(function ContactRow({
             <div className="min-w-0 flex-1">
                 <button
                     type="button"
-                    className="block max-w-full truncate rounded text-left text-[15px] font-medium leading-5 tracking-[-0.01em] text-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
+                    className="block max-w-full truncate rounded text-left text-sm font-medium text-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
                 >
                     {contact.name}
                 </button>
@@ -122,7 +166,11 @@ const ContactRow = memo(function ContactRow({
                 )}
             </div>
 
-            {location && (
+            {stages && (
+                <StagePicker contact={contact} stages={stages} stageId={stageId} onChange={onStageChange} />
+            )}
+
+            {location && !stages && (
                 <span className="hidden w-40 shrink-0 truncate text-[13px] text-gray-500 md:block" title={location}>
                     {location}
                 </span>
@@ -131,7 +179,10 @@ const ContactRow = memo(function ContactRow({
             <time
                 dateTime={lastActivity.toISOString()}
                 title={`Last activity ${lastActivity.toLocaleDateString(undefined, { dateStyle: "medium" })}`}
-                className="shrink-0 sm:w-[68px] text-right text-[13px] tabular-nums text-gray-500 transition-opacity [@media(hover:hover)]:group-focus-within/row:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-0"
+                className={cn(
+                    "shrink-0 sm:w-[68px] text-right text-[13px] tabular-nums text-gray-500 transition-opacity [@media(hover:hover)]:group-focus-within/row:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-0",
+                    stages && "hidden sm:block"
+                )}
             >
                 {formatTimeAgo(lastActivity.toISOString())}
             </time>
@@ -160,6 +211,8 @@ function ContactGroups({
     onRowClick,
     onRowMenu,
     renderNoteWithMentions,
+    funnel,
+    onStageChange,
 }: ContactGroupsProps) {
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -194,7 +247,7 @@ function ContactGroups({
                         key={group.key}
                         aria-label={group.label ?? "Everyone, most recent first"}
                         className={cn(
-                            "border-t border-gray-200 py-3",
+                            "border-t border-gray-200 py-2",
                             group.label && "lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8"
                         )}
                     >
@@ -223,6 +276,9 @@ function ContactGroups({
                                     <ContactRow
                                         key={contact.id}
                                         contact={contact}
+                                        stages={funnel?.stages}
+                                        stageId={funnel?.member_stages[contact.id] ?? null}
+                                        onStageChange={onStageChange}
                                         isSelected={selectedContacts.has(contact.id)}
                                         isOpen={selectedContactId === contact.id}
                                         showLastNote={showLastNote}

@@ -5,6 +5,7 @@ Next.js app and companion clients for Hearth Labs.
 ## Development
 
 ```bash
+npm ci
 npm run dev
 ```
 
@@ -13,12 +14,24 @@ The web app runs at [http://localhost:3000](http://localhost:3000).
 Run these checks before shipping changes.
 
 ```bash
-npm run build
 npm run lint
-npm run test:auth
+npm run typecheck
+npm test
+npm run build
+npm audit --omit=dev
 ```
 
-`npm run build` currently skips linting through `next.config.js` while existing lint debt is cleaned up.
+The production build also runs lint and TypeScript checks. To run an individual
+suite, use `npm run test:auth`, `npm run test:lists`, `npm run test:settings`, or
+`npm run test:x`. The tests use mocked services.
+
+## Contact lists
+
+Apply `20270102154829_add_list_stages.sql` before deploying the list API. It
+adds stages, optional targets, and the function that saves stage order and moves
+people back when a stage is removed. Lists without stages keep their usual view.
+An account’s default list is an optional preference. Deleted or inaccessible
+defaults fall back to Curated.
 
 ## Authentication
 
@@ -55,6 +68,21 @@ The auth tests use mocked services and require no credentials.
 The email throttle is per process. A deployment with multiple instances needs
 a shared rate limiter to enforce a single quota across them. The private beta
 UI intentionally distinguishes an uninvited address from an invited one.
+
+## X Developer access
+
+In **Settings → X API**, paste the app-only **Bearer Token** from your
+[X Developer Console](https://docs.x.com/fundamentals/authentication/oauth-2-0/bearer-tokens).
+The consumer API key alone cannot authorize these lookups. Hearth checks the
+token when you use it. Adding or linking an X profile and searching Discover
+use your account’s token and X API quota. Removing the token stops new lookups
+and leaves saved contacts intact.
+
+For a new deployment, apply the `create_user_x_settings` migration and configure
+the existing server-side `ENCRYPTION_KEY` (32 random bytes encoded as 64 hex
+characters). The server encrypts tokens for each account before storage.
+The settings API returns only whether a token is saved. There is no shared
+X credential or environment fallback. `SERPAPI_KEY` is for LinkedIn only.
 
 ## Repo Layout
 

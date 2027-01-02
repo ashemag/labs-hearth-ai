@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 
 import dynamic from "next/dynamic";
 
-const NetworkGraph = dynamic(() => import("./NetworkGraphComponent"), { ssr: false, suspense: true });
+const NetworkGraph = dynamic(() => import("./NetworkGraphComponent"), { ssr: false });
 
 const FinalAnimationComponent: React.FC<{ onGraphRendered: () => void }> = ({ onGraphRendered }) => {
   const [isClient, setIsClient] = useState(false);

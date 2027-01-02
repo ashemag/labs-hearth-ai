@@ -1,11 +1,3 @@
-// =============================================================================
-// WARM ACCENT THEME (Easily Reversible)
-// - UI chrome (backgrounds, borders, buttons, hover states) use gray-* colors
-// - Table body text (names, bios, locations, notes) uses gray-* for readability
-// 
-// To fully revert to gray theme: Find & Replace "gray-" → "gray-" in this file
-// The warm palette is defined in tailwind.config.ts
-// =============================================================================
 "use client";
 
 import { useState, useCallback, useRef, useMemo, useDeferredValue, useEffect } from "react";
@@ -15,29 +7,24 @@ import {
     Plus,
     X,
     Trash2,
-    Merge,
-    Pencil,
-    Check,
     Search,
-    CheckCircle2,
-    ChevronRight,
     ClipboardList,
     PanelRightClose,
-    Pin,
-    PinOff,
-    Eye,
     Sparkles,
     LogOut,
-    Palette,
     Settings,
     ImagePlus,
-    ThumbsDown,
 } from "lucide-react";
 import { SignOutButton } from "@/features/auth/SignOutButton";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/Sheet";
 import ChatWidget from "@/components/ChatWidget";
 import SketchedHearth from "@/components/hearth/SketchedHearth";
-import type { Contact, RolodexList, ContextMenuState, DiscoveryResult, Note } from "./types";
+import AddToFunnel from "./components/AddToFunnel";
+import ContactContextMenu from "./components/ContactContextMenu";
+import FunnelSummary from "./components/FunnelSummary";
+import { useContactCreation, lookupError } from "./hooks/useContactCreation";
+import { useRolodexLists } from "./hooks/useRolodexLists";
+import type { Contact, ContextMenuState, DiscoveryResult, Note } from "./types";
 import CommandSearchModal from "./components/CommandSearchModal";
 import AddContactModal from "./components/AddContactModal";
 import DiscoveryPanel from "./components/DiscoveryPanel";
@@ -46,8 +33,9 @@ import ProfilePanel from "./components/ProfilePanel";
 import ListTabs from "./components/ListTabs";
 import ContactGroups from "./components/ContactGroups";
 import ViewMenu from "./components/ViewMenu";
-import { GROUP_MODES, getVisibleContacts, groupContacts, type ActiveList, type GroupMode } from "./grouping";
+import { GROUP_MODES, getVisibleContacts, groupByStage, groupContacts, sortByActivity, type GroupMode } from "./grouping";
 import { toast } from "sonner";
+import { isXProfileInput } from "@/lib/x/username";
 import { smartCropImageToSquare } from "@/lib/smart-image-crop";
 import { useRolodexBootstrap } from "./hooks/useRolodexBootstrap";
 import { useRolodexCommandSearch } from "./hooks/useRolodexCommandSearch";
@@ -67,8 +55,6 @@ export default function RolodexPage() {
         contacts,
         setContacts,
         loading,
-        lists,
-        setLists,
         todos,
         setTodos,
         allLocations,
@@ -77,23 +63,28 @@ export default function RolodexPage() {
         setStandaloneCompliments,
         fetchContacts,
     } = useRolodexBootstrap();
+    const {
+        lists, activeList, setActiveList, defaultListId, hiddenListIds, setHiddenListIds, loadingLists,
+        funnel, createList, updateList, deleteList, togglePin, toggleDefault, addMember, changeMembership,
+        changeStage, refreshLists,
+    } = useRolodexLists(user);
+    const { addPerson, addContactToFunnel } = useContactCreation({ contacts, setContacts, fetchContacts, addMember });
 
     const [showAddModal, setShowAddModal] = useState(false);
     const [addMode, setAddMode] = useState<"social" | "name">("social");
     const [addHandle, setAddHandle] = useState("");
     const [addName, setAddName] = useState("");
     const [addLoading, setAddLoading] = useState(false);
-    const [addError, setAddError] = useState<string | null>(null);
+    const [addError, setAddError] = useState<React.ReactNode>(null);
     const [savingNote, setSavingNote] = useState(false);
     const [selectedContacts, setSelectedContacts] = useState<Set<number>>(new Set());
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-    const [showListSubmenu, setShowListSubmenu] = useState(false);
     const [merging, setMerging] = useState(false);
     // Unified link adding state
     const [addingLinkFor, setAddingLinkFor] = useState<number | null>(null);
     const [linkInput, setLinkInput] = useState("");
     const [linkLoading, setLinkLoading] = useState(false);
-    const [linkError, setLinkError] = useState<string | null>(null);
+    const [linkError, setLinkError] = useState<React.ReactNode>(null);
     const [editingNameFor, setEditingNameFor] = useState<number | null>(null);
     const [editName, setEditName] = useState("");
     const [editNameLoading, setEditNameLoading] = useState(false);
@@ -104,16 +95,7 @@ export default function RolodexPage() {
     const [editLocation, setEditLocation] = useState("");
     const [editLocationLoading, setEditLocationLoading] = useState(false);
     const [locationSuggestionIndex, setLocationSuggestionIndex] = useState(0);
-    const [activeList, setActiveList] = useState<ActiveList>("curated");
-    const [showNewListInput, setShowNewListInput] = useState(false);
-    const [listPickerOpen, setListPickerOpen] = useState<number | null>(null);
-    const [listContextMenu, setListContextMenu] = useState<{ x: number; y: number; listId: number } | null>(null);
-    const [renamingListId, setRenamingListId] = useState<number | null>(null);
-    const [renameListValue, setRenameListValue] = useState("");
-    const [newListName, setNewListName] = useState("");
-    const [creatingList, setCreatingList] = useState(false);
     const [showListDropdownFor, setShowListDropdownFor] = useState<number | null>(null);
-    const [hiddenListIds, setHiddenListIds] = useState<Set<number>>(new Set());
     const [editingNote, setEditingNote] = useState<{ noteId: number; contactId: number } | null>(null);
     const [editNoteText, setEditNoteText] = useState("");
     const [editNoteLoading, setEditNoteLoading] = useState(false);
@@ -150,7 +132,6 @@ export default function RolodexPage() {
     const [boostImagePreview, setBoostImagePreview] = useState<string | null>(null);
     const [boostDragOver, setBoostDragOver] = useState(false);
     const [boostExtracting, setBoostExtracting] = useState(false);
-    const pendingListDeleteRef = useRef<{ list: RolodexList; timeoutId: ReturnType<typeof setTimeout> } | null>(null);
     const {
         completedTodosExpanded,
         setCompletedTodosExpanded,
@@ -189,9 +170,8 @@ export default function RolodexPage() {
     const [showDiscovery, setShowDiscovery] = useState(false);
     const [discoveryUsername, setDiscoveryUsername] = useState("");
     const [discoveryLoading, setDiscoveryLoading] = useState(false);
-    const [discoveryPrefillLoading, setDiscoveryPrefillLoading] = useState(false);
     const [discoveryResult, setDiscoveryResult] = useState<DiscoveryResult | null>(null);
-    const [discoveryError, setDiscoveryError] = useState<string | null>(null);
+    const [discoveryError, setDiscoveryError] = useState<React.ReactNode>(null);
     // Delete confirmation state
     const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
     const [deleteLoading, setDeleteLoading] = useState(false);
@@ -234,7 +214,7 @@ export default function RolodexPage() {
         handleCreateListFromCommandSearch,
     } = useRolodexCommandSearch({
         contacts,
-        setLists,
+        createList,
         setActiveList,
         setSearchQuery,
         setSelectedContactId,
@@ -267,6 +247,12 @@ export default function RolodexPage() {
         setUserAvatarUrlIndex(0);
     }, [userAvatarUrls]);
 
+    // A multi-selection should never act on contacts left behind in a different view.
+    useEffect(() => {
+        setSelectedContacts(new Set());
+        setContextMenu(null);
+    }, [activeList]);
+
     const contactGroups = useMemo(() => {
         const visibleContacts = getVisibleContacts({
             contacts,
@@ -276,17 +262,15 @@ export default function RolodexPage() {
             showHiddenContacts,
             searchQuery: deferredSearchQuery,
         });
+        if (funnel) return groupByStage(sortByActivity(visibleContacts), funnel);
         return groupContacts(visibleContacts, groupMode, lists, activeList);
-    }, [activeList, contacts, deferredSearchQuery, groupMode, hiddenListIds, lists, showHiddenContacts]);
+    }, [activeList, contacts, deferredSearchQuery, funnel, groupMode, hiddenListIds, lists, showHiddenContacts]);
 
     useRolodexPageEffects({
         selectedContactId,
         noteInputRef,
         setGeneratingSummaryFor,
         setContacts,
-        setContextMenu,
-        setListContextMenu,
-        setShowListSubmenu,
         setSelectedContacts,
         showTodoSheet,
         showTodoNameDropdown,
@@ -306,31 +290,12 @@ export default function RolodexPage() {
         setAddLoading(true);
         setAddError(null);
 
-        try {
-            const res = await fetch("/api/rolodex/contacts", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify(isSocialMode ? { handle: value } : { name: value }),
-            });
-
-            const data = await res.json();
-
-            if (!res.ok) {
-                setAddError(data.error || "Failed to add contact");
-                return;
-            }
-
-            // Add to local state
-            setContacts((prev) => [data.contact, ...prev]);
-            setShowAddModal(false);
-            setAddHandle("");
-            setAddName("");
-        } catch (error) {
-            setAddError("Network error. Please try again.");
-        } finally {
-            setAddLoading(false);
-        }
+        const result = await addPerson({ kind: isSocialMode ? "profile" : "name", text: value });
+        setAddLoading(false);
+        if (!result.ok) return setAddError(result.error);
+        setShowAddModal(false);
+        setAddHandle("");
+        setAddName("");
     };
 
     const handleAddNote = async (
@@ -772,6 +737,7 @@ export default function RolodexPage() {
                 next.delete(deleteConfirm.id);
                 return next;
             });
+            void refreshLists();
             setDeleteConfirm(null);
         } catch (error) {
             console.error("Error deleting contact:", error);
@@ -1055,212 +1021,18 @@ export default function RolodexPage() {
             setSelectedContacts(new Set([contactId]));
         }
 
-        const menuWidth = 180;
-        const menuHeight = 250;
-        const x = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
-        const y = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
-
-        setContextMenu({
-            x,
-            y,
-            contactId,
-        });
-        setShowListSubmenu(false);
+        if (e.detail === 0 && e.clientX === 0 && e.clientY === 0) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            setContextMenu({ x: rect.left, y: rect.bottom, contactId });
+        } else {
+            setContextMenu({ x: e.clientX, y: e.clientY, contactId });
+        }
     }, [selectedContacts]);
 
-    const handleCreateList = async () => {
-        if (!newListName.trim()) return;
-
-        setCreatingList(true);
-        try {
-            const res = await fetch("/api/rolodex/lists", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ name: newListName.trim() }),
-            });
-
-            const data = await res.json();
-            if (res.ok && data.list) {
-                setLists((prev) => [...prev, data.list].sort((a, b) => a.name.localeCompare(b.name)));
-                setActiveList(data.list.id);
-                setNewListName("");
-                setShowNewListInput(false);
-            }
-        } catch (error) {
-            console.error("Error creating list:", error);
-        } finally {
-            setCreatingList(false);
-        }
-    };
-
-    const handleDeleteList = (listId: number) => {
-        // Cancel any existing pending delete and execute it immediately
-        if (pendingListDeleteRef.current) {
-            clearTimeout(pendingListDeleteRef.current.timeoutId);
-            fetch(`/api/rolodex/lists?id=${pendingListDeleteRef.current.list.id}`, {
-                method: "DELETE",
-                credentials: "include",
-            }).catch((err) => console.error("Error deleting list:", err));
-            pendingListDeleteRef.current = null;
-        }
-
-        const listToDelete = lists.find((l) => l.id === listId);
-        if (!listToDelete) return;
-
-        // Optimistically remove
-        setLists((prev) => prev.filter((l) => l.id !== listId));
-        if (activeList === listId) {
-            setActiveList("curated");
-        }
-
-        // Schedule actual delete after 5 seconds
-        const timeoutId = setTimeout(async () => {
-            try {
-                await fetch(`/api/rolodex/lists?id=${listId}`, {
-                    method: "DELETE",
-                    credentials: "include",
-                });
-            } catch (error) {
-                console.error("Error deleting list:", error);
-            }
-            pendingListDeleteRef.current = null;
-        }, 5000);
-
-        pendingListDeleteRef.current = { list: listToDelete, timeoutId };
-
-        toast(`Deleted "${listToDelete.name}"`, {
-            duration: 5000,
-            action: {
-                label: "Undo",
-                onClick: () => {
-                    if (pendingListDeleteRef.current?.list.id === listId) {
-                        clearTimeout(pendingListDeleteRef.current.timeoutId);
-                        setLists((prev) => [...prev, listToDelete].sort((a, b) => a.id - b.id));
-                        pendingListDeleteRef.current = null;
-                    }
-                },
-            },
-        });
-    };
-
-    const handleUpdateListAppearance = async (listId: number, updates: { color?: string; emoji?: string }) => {
-        // Optimistic update
-        setLists((prev) =>
-            prev.map((l) => (l.id === listId ? { ...l, ...updates, emoji: updates.emoji ?? l.emoji } : l))
-        );
-
-        try {
-            await fetch("/api/rolodex/lists", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ id: listId, ...updates }),
-            });
-        } catch (error) {
-            console.error("Error updating list appearance:", error);
-        }
-    };
-
-    const handleRenameList = async (listId: number, name: string) => {
-        if (!name.trim()) {
-            setRenamingListId(null);
-            return;
-        }
-        setLists((prev) => prev.map((l) => (l.id === listId ? { ...l, name: name.trim() } : l)));
-        try {
-            await fetch("/api/rolodex/lists", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ id: listId, name: name.trim() }),
-            });
-        } catch (error) {
-            console.error("Error renaming list:", error);
-        }
-        setRenamingListId(null);
-    };
-
-    const handleToggleListPin = async (listId: number, pinned: boolean) => {
-        // Optimistic update
-        setLists((prev) =>
-            prev.map((l) => (l.id === listId ? { ...l, pinned } : l))
-        );
-
-        try {
-            const res = await fetch("/api/rolodex/lists", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ id: listId, pinned }),
-            });
-
-            if (!res.ok) {
-                // Revert on error
-                setLists((prev) =>
-                    prev.map((l) => (l.id === listId ? { ...l, pinned: !pinned } : l))
-                );
-            }
-        } catch (error) {
-            console.error("Error toggling list pin:", error);
-            // Revert on error
-            setLists((prev) =>
-                prev.map((l) => (l.id === listId ? { ...l, pinned: !pinned } : l))
-            );
-        }
-    };
-
-    const handleAddToList = async (listId: number, peopleId: number) => {
-        try {
-            const res = await fetch("/api/rolodex/lists/members", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ list_id: listId, people_id: peopleId }),
-            });
-
-            if (res.ok) {
-                setLists((prev) =>
-                    prev.map((l) =>
-                        l.id === listId
-                            ? {
-                                ...l,
-                                member_count: l.member_count + 1,
-                                member_ids: [...l.member_ids, peopleId],
-                            }
-                            : l
-                    )
-                );
-            }
-        } catch (error) {
-            console.error("Error adding to list:", error);
-        }
-    };
-
-    const handleRemoveFromList = async (listId: number, peopleId: number) => {
-        try {
-            const res = await fetch(`/api/rolodex/lists/members?list_id=${listId}&people_id=${peopleId}`, {
-                method: "DELETE",
-                credentials: "include",
-            });
-
-            if (res.ok) {
-                setLists((prev) =>
-                    prev.map((l) =>
-                        l.id === listId
-                            ? {
-                                ...l,
-                                member_count: Math.max(0, l.member_count - 1),
-                                member_ids: l.member_ids.filter((id) => id !== peopleId),
-                            }
-                            : l
-                    )
-                );
-            }
-        } catch (error) {
-            console.error("Error removing from list:", error);
-        }
-    };
+    const handleRowStageChange = useCallback(
+        (contactId: number, stageId: number | null) => changeStage([contactId], stageId),
+        [changeStage]
+    );
 
     const handleUpdateName = async (contactId: number) => {
         if (!editName.trim()) return;
@@ -1390,39 +1162,26 @@ export default function RolodexPage() {
         }
     };
 
-    // Detect link type from input
-    const detectLinkType = (input: string): "x" | "linkedin" | "website" => {
-        const trimmed = input.trim().toLowerCase();
-        if (trimmed.includes("x.com") || trimmed.includes("twitter.com") || trimmed.startsWith("@")) {
-            return "x";
-        }
-        if (trimmed.includes("linkedin.com")) {
-            return "linkedin";
-        }
-        return "website";
-    };
-
     const handleAddLink = async (contactId: number) => {
-        if (!linkInput.trim()) return;
-
-        const linkType = detectLinkType(linkInput);
+        const link = linkInput.trim();
+        if (!link) return;
         setLinkLoading(true);
         setLinkError(null);
 
         try {
-            if (linkType === "x") {
+            if (isXProfileInput(link)) {
                 // Link X profile
                 const res = await fetch("/api/rolodex/link-x", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     credentials: "include",
-                    body: JSON.stringify({ people_id: contactId, handle: linkInput.trim() }),
+                    body: JSON.stringify({ people_id: contactId, handle: link }),
                 });
 
                 const data = await res.json();
 
                 if (!res.ok) {
-                    setLinkError(data.error || "Failed to link X profile");
+                    setLinkError(lookupError(res.status, data.error || "Failed to link X profile"));
                     return;
                 }
 
@@ -1433,23 +1192,20 @@ export default function RolodexPage() {
                                 ...c,
                                 x_profile: data.x_profile,
                                 custom_profile_image_url: data.custom_profile_image_url || c.custom_profile_image_url,
-                                name: data.x_profile.display_name || c.name,
                             }
                             : c
                     )
                 );
-            } else if (linkType === "linkedin") {
+            } else if (/^(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\//i.test(link)) {
                 // Link LinkedIn profile
-                console.log("Linking LinkedIn for contact:", contactId, "URL:", linkInput.trim());
                 const res = await fetch("/api/rolodex/link-linkedin", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     credentials: "include",
-                    body: JSON.stringify({ people_id: contactId, linkedin_url: linkInput.trim() }),
+                    body: JSON.stringify({ people_id: contactId, linkedin_url: link }),
                 });
 
                 const data = await res.json();
-                console.log("LinkedIn link response:", res.status, data);
 
                 if (!res.ok) {
                     const errorMsg = data.error || "Failed to link LinkedIn profile";
@@ -1458,7 +1214,6 @@ export default function RolodexPage() {
                     return;
                 }
 
-                console.log("Updating contact with LinkedIn profile:", data.linkedin_profile);
                 setContacts((prev) =>
                     prev.map((c) =>
                         c.id === contactId
@@ -1472,7 +1227,7 @@ export default function RolodexPage() {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     credentials: "include",
-                    body: JSON.stringify({ people_id: contactId, url: linkInput.trim() }),
+                    body: JSON.stringify({ people_id: contactId, url: link }),
                 });
 
                 if (!res.ok) {
@@ -1496,7 +1251,7 @@ export default function RolodexPage() {
                     headers: { "Content-Type": "application/json" },
                     credentials: "include",
                     body: JSON.stringify({
-                        website_url: linkInput.trim(),
+                        website_url: link,
                         people_id: contactId,
                         auto_add_notes: true,
                     }),
@@ -1635,25 +1390,8 @@ export default function RolodexPage() {
     };
 
     // Discovery - fetch top interactions for a username
-    const handleOpenDiscovery = async () => {
-        setShowDiscovery(true);
-        if (discoveryUsername) return;
-
-        // Start from the last person the user replied to, when that's available.
-        setDiscoveryPrefillLoading(true);
-        try {
-            const res = await fetch("/api/rolodex/last-reply", { credentials: "include" });
-            const data = await res.json();
-            if (data.username) setDiscoveryUsername(data.username);
-        } catch {
-            // Not critical
-        } finally {
-            setDiscoveryPrefillLoading(false);
-        }
-    };
-
     const handleDiscoverySearch = async () => {
-        if (!discoveryUsername.trim()) return;
+        if (discoveryLoading || !discoveryUsername.trim()) return;
 
         setDiscoveryLoading(true);
         setDiscoveryError(null);
@@ -1668,7 +1406,7 @@ export default function RolodexPage() {
             const data = await res.json();
 
             if (!res.ok) {
-                setDiscoveryError(data.error || "Failed to fetch interactions");
+                setDiscoveryError(lookupError(res.status, data.error || "Failed to fetch interactions"));
                 return;
             }
 
@@ -1682,22 +1420,9 @@ export default function RolodexPage() {
 
     // Add a discovered person to the rolodex
     const handleAddFromDiscovery = async (username: string) => {
-        try {
-            const res = await fetch("/api/rolodex/contacts", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ handle: username }),
-            });
-
-            const data = await res.json();
-
-            if (res.ok && data.contact) {
-                setContacts((prev) => [data.contact, ...prev]);
-            }
-        } catch (error) {
-            console.error("Error adding contact from discovery:", error);
-        }
+        setDiscoveryError(null);
+        const result = await addPerson({ kind: "profile", text: `@${username}` });
+        if (!result.ok) setDiscoveryError(result.error);
     };
 
     const handleMerge = async () => {
@@ -1735,8 +1460,7 @@ export default function RolodexPage() {
             });
 
             if (res.ok) {
-                // Refresh contacts
-                await fetchContacts();
+                await Promise.all([fetchContacts(), refreshLists()]);
                 setSelectedContacts(new Set());
             } else {
                 const data = await res.json();
@@ -1750,7 +1474,7 @@ export default function RolodexPage() {
         }
     };
 
-    if (authLoading || (authenticated && loading)) {
+    if (authLoading || (authenticated && (loading || loadingLists))) {
         return (
             <div className="flex min-h-screen items-center justify-center bg-white pb-16">
                 <SketchedHearth label="Loading your people" />
@@ -1775,7 +1499,7 @@ export default function RolodexPage() {
     }
 
     return (
-        <div className="min-h-screen bg-white font-inter text-gray-900 safe-area-inset">
+        <div className="min-h-screen bg-white text-gray-900 safe-area-inset">
             {/* Command+K Search Modal */}
             {showCommandSearch && (
                 <CommandSearchModal
@@ -1799,248 +1523,33 @@ export default function RolodexPage() {
                 />
             )}
 
-            {/* Context Menu */}
             {contextMenu && (
-                <div
-                    data-rolodex-context-menu="true"
-                    className="fixed z-50 max-h-[min(520px,calc(100vh-24px))] min-w-[184px] overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-xl dark:border-gray-700 dark:bg-gray-900"
-                    style={{ left: contextMenu.x, top: contextMenu.y }}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    {selectedContacts.size === 1 && (
-                        <button
-                            onClick={() => {
-                                const contactId = Array.from(selectedContacts)[0];
-                                const contact = contacts.find((c) => c.id === contactId);
-                                if (contact) {
-                                    setAddTodoForContact({ id: contact.id, name: contact.name });
-                                    setShowAddTodoModal(true);
-                                }
-                                setContextMenu(null);
-                            }}
-                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
-                        >
-                            <CheckCircle2 className="h-4 w-4" />
-                            Add To Do
-                        </button>
-                    )}
-                    {selectedContacts.size === 2 && (
-                        <button
-                            onClick={handleMerge}
-                            disabled={merging}
-                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
-                        >
-                            {merging ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                                <Merge className="h-4 w-4" />
-                            )}
-                            Merge contacts
-                        </button>
-                    )}
-                    {selectedContacts.size >= 1 && typeof activeList === "number" && (() => {
-                        const currentList = lists.find((list) => list.id === activeList);
-                        if (!currentList) return null;
-
-                        const selectedIds = Array.from(selectedContacts);
-                        const removableIds = selectedIds.filter((id) => currentList.member_ids.includes(id));
-                        if (removableIds.length === 0) return null;
-
-                        return (
-                            <button
-                                onClick={() => {
-                                    removableIds.forEach((id) => handleRemoveFromList(currentList.id, id));
-                                    setContextMenu(null);
-                                    setShowListSubmenu(false);
-                                }}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
-                            >
-                                <X className="h-4 w-4" />
-                                <span className="truncate">
-                                    {removableIds.length === 1
-                                        ? `Remove from ${currentList.name}`
-                                        : `Remove ${removableIds.length} from ${currentList.name}`}
-                                </span>
-                            </button>
-                        );
-                    })()}
-                    {/* Add to list - inline expandable section */}
-                    {selectedContacts.size >= 1 && lists.length > 0 && (
-                        <>
-                            {selectedContacts.size === 2 && <div className="border-t border-gray-100 dark:border-gray-800 my-1" />}
-                            <div className="relative group/list">
-                                <button
-                                    onClick={() => setShowListSubmenu((open) => !open)}
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
-                                >
-                                    <Plus className="h-4 w-4" />
-                                    <span className="flex-1">Add to list</span>
-                                    <ChevronRight className={`h-3.5 w-3.5 text-gray-400 transition-transform ${showListSubmenu ? "rotate-90" : ""}`} />
-                                </button>
-                                {showListSubmenu && (
-                                    <div className="max-h-40 overflow-y-auto border-t border-gray-100 py-1 dark:border-gray-800">
-                                        {lists.map((list) => {
-                                            const selectedIds = Array.from(selectedContacts);
-                                            const allInList = selectedIds.every((id) => list.member_ids.includes(id));
-                                            const someInList = selectedIds.some((id) => list.member_ids.includes(id));
-
-                                            return (
-                                                <button
-                                                    key={list.id}
-                                                    onClick={() => {
-                                                        selectedIds.forEach((id) => {
-                                                            if (allInList) {
-                                                                handleRemoveFromList(list.id, id);
-                                                            } else if (!list.member_ids.includes(id)) {
-                                                                handleAddToList(list.id, id);
-                                                            }
-                                                        });
-                                                        setContextMenu(null);
-                                                        setShowListSubmenu(false);
-                                                    }}
-                                                    className="flex w-full items-center gap-2 py-1.5 pl-9 pr-3 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
-                                                >
-                                                    {list.emoji ? (
-                                                        <span className="text-sm flex-shrink-0">{list.emoji}</span>
-                                                    ) : (
-                                                        <div
-                                                            className="w-3 h-3 rounded-full flex-shrink-0"
-                                                            style={{ backgroundColor: list.color }}
-                                                        />
-                                                    )}
-                                                    <span className="flex-1 truncate">{list.name}</span>
-                                                    {allInList && <Check className="h-3.5 w-3.5 text-green-500" />}
-                                                    {someInList && !allInList && <span className="text-xs text-gray-400">partial</span>}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
-                        </>
-                    )}
-
-                    {/* Negative/Hide option */}
-                    {selectedContacts.size === 1 && (
-                        <>
-                            <div className="border-t border-gray-100 dark:border-gray-800 my-1" />
-                            {(() => {
-                                const contactId = Array.from(selectedContacts)[0];
-                                const contact = contacts.find((c) => c.id === contactId);
-                                const isHidden = contact?.hidden || false;
-                                return (
-                                    <button
-                                        onClick={() => {
-                                            if (isHidden) {
-                                                handleToggleHidden(contactId, false);
-                                            } else {
-                                                handleMarkNegative(contactId);
-                                            }
-                                        }}
-                                        disabled={togglingHiddenFor === contactId}
-                                        className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${
-                                            isHidden
-                                                ? "text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
-                                                : "text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-800"
-                                        }`}
-                                    >
-                                        {togglingHiddenFor === contactId ? (
-                                            <Loader2 className="h-4 w-4 animate-spin" />
-                                        ) : isHidden ? (
-                                            <Eye className="h-4 w-4" />
-                                        ) : (
-                                            <ThumbsDown className="h-4 w-4" />
-                                        )}
-                                        {isHidden ? "Unhide contact" : "Negative - auto-hide"}
-                                    </button>
-                                );
-                            })()}
-                        </>
-                    )}
-
-                    {/* Delete option */}
-                    {selectedContacts.size === 1 && (
-                        <>
-                            <div className="border-t border-gray-100 dark:border-gray-800 my-1" />
-                            <button
-                                onClick={() => {
-                                    const contactId = Array.from(selectedContacts)[0];
-                                    const contact = contacts.find((c) => c.id === contactId);
-                                    if (contact) {
-                                        setDeleteConfirm({ id: contact.id, name: contact.name });
-                                    }
-                                    setContextMenu(null);
-                                }}
-                                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20"
-                            >
-                                <Trash2 className="h-4 w-4" />
-                                Delete contact
-                            </button>
-                        </>
-                    )}
-                </div>
+                <ContactContextMenu
+                    key={contextMenu.contactId}
+                    position={contextMenu}
+                    contacts={contacts}
+                    selectedContacts={selectedContacts}
+                    lists={lists}
+                    activeList={activeList}
+                    merging={merging}
+                    togglingHiddenFor={togglingHiddenFor}
+                    onClose={() => setContextMenu(null)}
+                    onAddTodo={({ id, name }) => {
+                        setAddTodoForContact({ id, name });
+                        setShowAddTodoModal(true);
+                    }}
+                    onMerge={handleMerge}
+                    onDelete={({ id, name }) => setDeleteConfirm({ id, name })}
+                    onToggleHidden={(contact) => contact.hidden
+                        ? handleToggleHidden(contact.id, false)
+                        : handleMarkNegative(contact.id)}
+                    onChangeStage={(ids, stageId) => {
+                        changeStage(ids, stageId);
+                        setSelectedContacts(new Set());
+                    }}
+                    onChangeMembership={changeMembership}
+                />
             )}
-
-
-            {/* List Context Menu */}
-            {listContextMenu && (() => {
-                const list = lists.find(l => l.id === listContextMenu.listId);
-                if (!list) return null;
-                return (
-                    <>
-                        <div className="fixed inset-0 z-40" onClick={() => setListContextMenu(null)} />
-                        <div
-                            data-rolodex-list-context-menu="true"
-                            className="fixed z-50 bg-white dark:bg-gray-900 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 py-1 min-w-[180px]"
-                            style={{ left: listContextMenu.x, top: listContextMenu.y }}
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <button
-                                onClick={() => {
-                                    setRenamingListId(list.id);
-                                    setRenameListValue(list.name);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2"
-                            >
-                                <Pencil className="h-4 w-4" />
-                                Rename
-                            </button>
-                            <button
-                                onClick={() => {
-                                    setListPickerOpen(list.id);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2"
-                            >
-                                <Palette className="h-4 w-4" />
-                                Change icon
-                            </button>
-                            <button
-                                onClick={() => {
-                                    handleToggleListPin(list.id, !list.pinned);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2"
-                            >
-                                {list.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
-                                {list.pinned ? "Unpin" : "Pin to sidebar"}
-                            </button>
-                            <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
-                            <button
-                                onClick={() => {
-                                    handleDeleteList(list.id);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center gap-2"
-                            >
-                                <Trash2 className="h-4 w-4" />
-                                Delete list
-                            </button>
-                        </div>
-                    </>
-                );
-            })()}
 
             {/* Delete Confirmation Modal */}
             {deleteConfirm && (
@@ -2052,7 +1561,7 @@ export default function RolodexPage() {
                         className="bg-white dark:bg-gray-900 rounded-xl w-full max-w-sm p-6 shadow-2xl"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+                        <h3 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white mb-2">
                             Delete contact
                         </h3>
                         <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
@@ -2328,7 +1837,7 @@ export default function RolodexPage() {
                                     <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-4">
                                         <Sparkles className="h-8 w-8 text-gray-400 dark:text-gray-500" />
                                     </div>
-                                    <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                                    <h3 className="text-lg font-medium tracking-tight text-gray-900 dark:text-white mb-2">
                                         No compliments yet
                                     </h3>
                                     <p className="text-sm text-gray-500 dark:text-gray-400 max-w-[240px]">
@@ -2524,8 +2033,8 @@ export default function RolodexPage() {
                 handleAddLink={handleAddLink}
                 handleAddContactInfo={handleAddContactInfo}
                 handleDeleteContactInfo={handleDeleteContactInfo}
-                handleAddToList={handleAddToList}
-                handleRemoveFromList={handleRemoveFromList}
+                handleAddToList={(listId, id) => changeMembership(listId, [id], "add")}
+                handleRemoveFromList={(listId, id) => changeMembership(listId, [id], "remove")}
                 handleEditNoteInputChange={handleEditNoteInputChange}
                 handleEditNoteKeyDown={handleEditNoteKeyDown}
                 insertEditMention={insertEditMention}
@@ -2554,7 +2063,7 @@ export default function RolodexPage() {
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="flex items-center justify-between mb-4">
-                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                            <h2 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
                                 Add To Do
                             </h2>
                             <button
@@ -2640,7 +2149,7 @@ export default function RolodexPage() {
                         >
                             <Search className="h-4 w-4" />
                             <span className="hidden text-[13px] sm:inline">Search</span>
-                            <kbd className="hidden font-inter text-xs sm:inline">⌘K</kbd>
+                            <kbd className="hidden font-sans text-xs sm:inline">⌘K</kbd>
                         </button>
                         <button type="button" aria-label="To dos" title="To dos" onClick={() => setShowTodoSheet(true)} className={`${headerButton} w-9`}>
                             <ClipboardList className="h-4 w-4" />
@@ -2729,37 +2238,28 @@ export default function RolodexPage() {
             </header>
 
             {/* Main Content */}
-            <div className="mx-auto w-full max-w-5xl px-5 pb-32 pt-10 sm:px-8 sm:pt-16">
+            <div className="mx-auto w-full max-w-5xl px-5 pb-32 pt-2 sm:px-8 sm:pt-4">
                 <h1 className="sr-only">People</h1>
 
                 {!loading && contacts.length > 0 && (
                     <>
-                        <div className="mb-5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                        <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                             <ListTabs
                                 lists={lists}
                                 activeList={activeList}
                                 setActiveList={setActiveList}
-                                showNewListInput={showNewListInput}
-                                setShowNewListInput={setShowNewListInput}
-                                newListName={newListName}
-                                setNewListName={setNewListName}
-                                creatingList={creatingList}
-                                handleCreateList={handleCreateList}
-                                renamingListId={renamingListId}
-                                setRenamingListId={setRenamingListId}
-                                renameListValue={renameListValue}
-                                setRenameListValue={setRenameListValue}
-                                handleRenameList={handleRenameList}
-                                listPickerOpen={listPickerOpen}
-                                setListPickerOpen={setListPickerOpen}
-                                handleUpdateListAppearance={handleUpdateListAppearance}
-                                setListContextMenu={setListContextMenu}
+                                onCreateList={createList}
+                                onUpdateList={updateList}
+                                onTogglePin={togglePin}
+                                defaultListId={defaultListId}
+                                onToggleDefault={toggleDefault}
+                                onDeleteList={deleteList}
                                 hiddenListIds={hiddenListIds}
                                 setHiddenListIds={setHiddenListIds}
-                                handleToggleListPin={handleToggleListPin}
-                                onDiscover={handleOpenDiscovery}
+                                onDiscover={() => setShowDiscovery(true)}
                             />
                             <ViewMenu
+                                isFunnel={!!funnel}
                                 groupMode={groupMode}
                                 setGroupMode={setGroupMode}
                                 showLastNote={showLastNote}
@@ -2775,7 +2275,6 @@ export default function RolodexPage() {
                                 discoveryUsername={discoveryUsername}
                                 setDiscoveryUsername={setDiscoveryUsername}
                                 discoveryLoading={discoveryLoading}
-                                discoveryPrefillLoading={discoveryPrefillLoading}
                                 discoveryResult={discoveryResult}
                                 discoveryError={discoveryError}
                                 contacts={contacts}
@@ -2790,6 +2289,18 @@ export default function RolodexPage() {
                             />
                         )}
 
+                        {funnel && (
+                            <div key={funnel.id}>
+                                <FunnelSummary list={funnel} onSave={(updates) => updateList(funnel.id, updates)} />
+                                <AddToFunnel
+                                    list={funnel}
+                                    contacts={contacts}
+                                    onAddContact={(contactId) => addContactToFunnel(funnel.id, contactId)}
+                                    onAddEntry={(entry) => addPerson(entry, funnel.id)}
+                                />
+                            </div>
+                        )}
+
                         {contactGroups.length > 0 ? (
                             <ContactGroups
                                 groups={contactGroups}
@@ -2799,18 +2310,22 @@ export default function RolodexPage() {
                                 onRowClick={handleRowClick}
                                 onRowMenu={handleContextMenu}
                                 renderNoteWithMentions={renderNoteWithMentions}
+                                funnel={funnel}
+                                onStageChange={handleRowStageChange}
                             />
                         ) : (
                             <div className="border-t border-gray-200 py-20 text-center">
-                                <p className="text-[15px] font-medium text-gray-900">No one here yet</p>
+                                <p className="text-sm font-medium text-gray-900">No one here yet</p>
                                 <p className="mt-1 text-[13px] text-gray-500">
                                     {activeList === "curated"
                                         ? "People appear here once you write a note about them."
+                                        : funnel
+                                            ? "Add the first person with the field above."
                                         : typeof activeList === "number"
                                             ? "Open the menu on anyone’s row to add them to this list."
                                             : "Everyone is hidden right now."}
                                 </p>
-                                {activeList !== "all" && (
+                                {activeList !== "all" && !funnel && (
                                     <button
                                         type="button"
                                         onClick={() => setActiveList("all")}
@@ -2827,7 +2342,7 @@ export default function RolodexPage() {
                 {/* Empty State */}
                 {!loading && contacts.length === 0 && (
                     <div className="py-24 text-center">
-                        <p className="text-[17px] font-medium tracking-[-0.015em] text-gray-900">Start with one person</p>
+                        <p className="text-base font-medium tracking-tight text-gray-900">Start with one person</p>
                         <p className="mt-1.5 text-[13px] text-gray-500">Add someone by name, or by their X handle.</p>
                         <button
                             type="button"

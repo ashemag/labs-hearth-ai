@@ -156,7 +156,7 @@ interface ProfilePanelProps {
     linkInput: string;
     setLinkInput: (value: string) => void;
     linkLoading: boolean;
-    linkError: string | null;
+    linkError: React.ReactNode;
 
     // Contact info state
     addingContactInfoFor: number | null;
@@ -765,7 +765,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
 
                             {/* Links Section */}
                             <div>
-                                <h3 className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-3">Links</h3>
+                                <h3 className="text-[13px] font-medium text-gray-500 dark:text-gray-400 mb-3">Links</h3>
                                 <div className="flex flex-wrap gap-2">
                                     {xp && (
                                         <a href={`https://x.com/${xp.username}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700">
@@ -823,7 +823,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
 
                             {/* Lists Section */}
                             <div>
-                                <h3 className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-3">Lists</h3>
+                                <h3 className="text-[13px] font-medium text-gray-500 dark:text-gray-400 mb-3">Lists</h3>
                                 <div className="flex flex-wrap gap-2">
                                     {/* Show lists the contact is in (with remove button) */}
                                     {lists.filter(l => l.member_ids.includes(contact.id)).map(list => (
@@ -892,7 +892,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                             {/* Touchpoints Section (Notes + Touchpoints + optional Messages) */}
                             <div>
                                 <div className="flex items-center justify-between mb-4">
-                                    <h3 className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest">Touchpoints</h3>
+                                    <h3 className="text-[13px] font-medium text-gray-500 dark:text-gray-400">Touchpoints</h3>
                                     <div className="flex items-center gap-1.5">
                                         {generatingSummaryFor === contact.id && (
                                             <Loader2 className="h-3 w-3 animate-spin text-violet-400 dark:text-violet-500" />
@@ -1330,7 +1330,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                             <div className="px-6 py-4 space-y-5">
                                 {/* Phone & Email */}
                                 <div>
-                                    <h3 className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-3">Phone & Email</h3>
+                                    <h3 className="text-[13px] font-medium text-gray-500 dark:text-gray-400 mb-3">Phone & Email</h3>
                                     <div className="space-y-1.5">
                                         {(contact.contact_info || []).map(info => (
                                             <div key={info.id} className="flex items-center gap-2 group/info">
@@ -1443,7 +1443,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                                             {/* About */}
                                             {parsed?.about && (
                                                 <div>
-                                                    <h3 className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-2.5 flex items-center gap-1.5">
+                                                    <h3 className="text-[13px] font-medium text-gray-500 dark:text-gray-400 mb-2.5 flex items-center gap-1.5">
                                                         <User className="h-3 w-3" />
                                                         About
                                                     </h3>
@@ -1456,7 +1456,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                                             {/* Experience */}
                                             {parsed && parsed.experience.length > 0 && (
                                                 <div>
-                                                    <h3 className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                                                    <h3 className="text-[13px] font-medium text-gray-500 dark:text-gray-400 mb-3 flex items-center gap-1.5">
                                                         <Briefcase className="h-3 w-3" />
                                                         Experience
                                                     </h3>
@@ -1483,7 +1483,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                                             {/* Education */}
                                             {parsed && parsed.education.length > 0 && (
                                                 <div>
-                                                    <h3 className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                                                    <h3 className="text-[13px] font-medium text-gray-500 dark:text-gray-400 mb-3 flex items-center gap-1.5">
                                                         <GraduationCap className="h-3 w-3" />
                                                         Education
                                                     </h3>
@@ -1507,7 +1507,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                                             {/* Raw LinkedIn note fallback if no parsed sections */}
                                             {parsed && !parsed.about && parsed.experience.length === 0 && parsed.education.length === 0 && linkedInNote && (
                                                 <div>
-                                                    <h3 className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-2.5 flex items-center gap-1.5">
+                                                    <h3 className="text-[13px] font-medium text-gray-500 dark:text-gray-400 mb-2.5 flex items-center gap-1.5">
                                                         <FileText className="h-3 w-3" />
                                                         LinkedIn Import
                                                     </h3>

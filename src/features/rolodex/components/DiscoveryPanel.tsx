@@ -6,9 +6,8 @@ interface DiscoveryPanelProps {
     discoveryUsername: string;
     setDiscoveryUsername: (value: string) => void;
     discoveryLoading: boolean;
-    discoveryPrefillLoading: boolean;
     discoveryResult: DiscoveryResult | null;
-    discoveryError: string | null;
+    discoveryError: React.ReactNode;
     contacts: Contact[];
     onSearch: () => void;
     onAddFromDiscovery: (username: string) => void;
@@ -19,7 +18,6 @@ export default function DiscoveryPanel({
     discoveryUsername,
     setDiscoveryUsername,
     discoveryLoading,
-    discoveryPrefillLoading,
     discoveryResult,
     discoveryError,
     contacts,
@@ -38,6 +36,7 @@ export default function DiscoveryPanel({
                         </h3>
                     </div>
                     <button
+                        aria-label="Close Discover"
                         onClick={onClose}
                         className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
                     >
@@ -45,17 +44,14 @@ export default function DiscoveryPanel({
                     </button>
                 </div>
                 <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-                    See who someone interacted with most recently on X
+                    Find connections in up to 100 recent posts from the past seven days. This uses your X API credits.
                 </p>
                 <div className="flex gap-2">
                     <div className="relative flex-1">
-                        {discoveryPrefillLoading ? (
-                            <Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 animate-spin" />
-                        ) : (
-                            <AtSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                        )}
+                        <AtSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                         <input
                             type="text"
+                            aria-label="X username"
                             value={discoveryUsername}
                             onChange={(e) => setDiscoveryUsername(e.target.value)}
                             onKeyDown={(e) => {
@@ -63,7 +59,7 @@ export default function DiscoveryPanel({
                                     onSearch();
                                 }
                             }}
-                            placeholder={discoveryPrefillLoading ? "Loading suggestion..." : "Enter X username..."}
+                            placeholder="Enter X username..."
                             className="w-full pl-9 pr-4 py-2.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:border-transparent text-sm"
                         />
                     </div>
@@ -108,13 +104,13 @@ export default function DiscoveryPanel({
                         </a>
                     </div>
 
-                    {discoveryResult.topInteractions.filter(i => i.username.toLowerCase() !== "ashebytes").length === 0 ? (
+                    {discoveryResult.topInteractions.length === 0 ? (
                         <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-8">
                             No interactions found in the last 7 days
                         </p>
                     ) : (
                         <div className="flex flex-wrap gap-2">
-                            {discoveryResult.topInteractions.filter(i => i.username.toLowerCase() !== "ashebytes").map((interaction) => {
+                            {discoveryResult.topInteractions.map((interaction) => {
                                 const rolodexContact = contacts.find(
                                     (c) => c.x_profile?.username.toLowerCase() === interaction.username.toLowerCase()
                                 );
@@ -166,7 +162,8 @@ export default function DiscoveryPanel({
                                         {!isInRolodex && (
                                             <button
                                                 onClick={() => onAddFromDiscovery(interaction.username)}
-                                                className="opacity-0 group-hover:opacity-100 p-0.5 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-all"
+                                                aria-label={`Add @${interaction.username} to People`}
+                                                className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-all"
                                                 title="Add to People"
                                             >
                                                 <Plus className="h-3.5 w-3.5" />

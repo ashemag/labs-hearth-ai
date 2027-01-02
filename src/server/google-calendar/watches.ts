@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { v4 as uuidv4 } from "uuid";
+import { randomUUID } from "node:crypto";
 import { ApiError, badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
 import { refreshGoogleAccessToken, type GoogleOAuthTokenRecord } from "@/server/google-calendar/tokens";
 
@@ -89,7 +89,7 @@ export async function createCalendarWatch(
     }
 
     const accessToken = await refreshGoogleAccessToken(supabase, oauthRecord);
-    const channelId = uuidv4();
+    const channelId = randomUUID();
     const webhookUrl = `${appUrl}/api/google-calendar/webhook`;
 
     const response = await fetch(
@@ -280,7 +280,7 @@ export async function renewExpiringCalendarWatches(supabase: SupabaseClient) {
                 }),
             });
 
-            const newChannelId = uuidv4();
+            const newChannelId = randomUUID();
             const webhookUrl = `${appUrl}/api/google-calendar/webhook`;
 
             const watchResponse = await fetch(

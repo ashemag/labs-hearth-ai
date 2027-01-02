@@ -22,7 +22,7 @@ export async function getUserAiSettings(supabase: ServerSupabaseClient, userId: 
     if (data.api_key_encrypted) {
         try {
             const decrypted = decrypt(data.api_key_encrypted);
-            maskedKey = "••••••••" + decrypted.slice(-4);
+            maskedKey = "••••••••" + (decrypted.length > 4 ? decrypted.slice(-4) : "");
         } catch {
             maskedKey = null;
         }
@@ -52,19 +52,31 @@ export async function saveUserAiSettings(
         badRequest("Invalid provider");
     }
 
-    const updateData: Record<string, unknown> = {
-        user_id: userId,
-        provider,
-        updated_at: new Date().toISOString(),
-    };
-
-    if (typeof apiKey === "string" && apiKey.trim().length > 0) {
-        updateData.api_key_encrypted = encrypt(apiKey.trim());
+    if (apiKey === undefined) {
+        // A provider-only save can acknowledge the current setting, but must never
+        // route an existing key to another provider, even with concurrent saves.
+        const { data, error } = await supabase
+            .from("user_ai_settings")
+            .select("provider")
+            .eq("user_id", userId)
+            .not("api_key_encrypted", "is", null)
+            .maybeSingle();
+        if (error) serverError("Failed to fetch AI settings");
+        if (data?.provider !== provider) badRequest("Enter an API key for this provider.");
+        return { success: true };
     }
 
+    if (typeof apiKey !== "string" || !/^[!-~]{5,4096}$/.test(apiKey.trim())) {
+        badRequest("Enter a valid API key without spaces.");
+    }
     const { error } = await supabase
         .from("user_ai_settings")
-        .upsert(updateData, { onConflict: "user_id" });
+        .upsert({
+            user_id: userId,
+            provider,
+            api_key_encrypted: encrypt(apiKey.trim()),
+            updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id" });
 
     if (error) {
         serverError("Failed to save AI settings");

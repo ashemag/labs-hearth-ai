@@ -74,7 +74,7 @@ for (const [scenario, options, status, httpStatus] of [
     assert.equal(access.status, status);
 
     const route = withUser(async () => assert.fail("handler ran"), { allowBearer: true });
-    const response = await route(bearerRequest(), { params: {} });
+    const response = await route(bearerRequest(), { params: Promise.resolve({}) });
     assert.equal(response.status, httpStatus);
   });
 }
@@ -94,7 +94,7 @@ test("paid access uses one verified identity for Auth, RLS checks and handler qu
     await supabase.from("allowlist").select("email");
     return NextResponse.json({ id: user.id });
   }, { allowBearer: true });
-  const response = await route(bearerRequest(), { params: {} });
+  const response = await route(bearerRequest(), { params: Promise.resolve({}) });
   assert.deepEqual(await response.json(), { id: user.id });
   assert.equal(requests.length, 4);
   for (const request of requests) {
@@ -111,7 +111,7 @@ test("paid access uses one verified identity for Auth, RLS checks and handler qu
 test("malformed authorization cannot fall back to a cookie session", async (t) => {
   const requests = mockSupabase(t.mock);
   const route = withUser(async () => assert.fail("handler ran"), { allowBearer: true });
-  const response = await route(bearerRequest("Bearer invalid token"), { params: {} });
+  const response = await route(bearerRequest("Bearer invalid token"), { params: Promise.resolve({}) });
   assert.equal(response.status, 401);
   assert.equal(requests.length, 0);
 });

@@ -110,7 +110,22 @@ export interface RolodexList {
     pinned: boolean;
     member_count: number;
     member_ids: number[];
+    /** In order. A list with stages is a funnel. */
+    stages: ListStage[];
+    /** Stage id by person id. People who have not started are left out. */
+    member_stages: Record<number, number>;
 }
+
+export interface ListStage {
+    id: number;
+    name: string;
+    target: number | null;
+}
+
+/** A stage being saved. One without an id is new. */
+export type StageDraft = Omit<ListStage, "id"> & { id?: number };
+
+export type ListUpdates = Partial<Pick<RolodexList, "name" | "emoji" | "pinned">> & { stages?: StageDraft[] };
 
 export interface ObjectiveRule {
     id: number;

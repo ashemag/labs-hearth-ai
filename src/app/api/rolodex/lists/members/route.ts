@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server";
-import { ApiError, readJsonObject, requiredNumber, withUser } from "@/server/api/route";
-import { addListMember, deleteListMember } from "@/server/rolodex/list-members";
+import { ApiError, readJsonObject, withUser } from "@/server/api/route";
+import {
+    addListMember,
+    deleteListMember,
+    parseStageMembers,
+    setListMemberStage,
+} from "@/server/rolodex/list-members";
+import { requiredRolodexId } from "@/server/rolodex/lists";
 
 // POST - Add a contact to a list
 export const POST = withUser(async (req, { supabase, user }) => {
     const body = await readJsonObject(req);
-    const listId = requiredNumber(body.list_id, "list_id");
-    const peopleId = requiredNumber(body.people_id, "people_id");
+    const listId = requiredRolodexId(body.list_id, "list_id");
+    const peopleId = requiredRolodexId(body.people_id, "people_id");
 
     try {
         await addListMember(supabase, user.id, { listId, peopleId });
@@ -20,11 +26,21 @@ export const POST = withUser(async (req, { supabase, user }) => {
     return NextResponse.json({ success: true });
 });
 
+// PATCH - Move contacts to a funnel stage, or back to no stage
+export const PATCH = withUser(async (req, { supabase, user }) => {
+    const body = await readJsonObject(req);
+    const listId = requiredRolodexId(body.list_id, "list_id");
+    const stageId = body.stage_id === null ? null : requiredRolodexId(body.stage_id, "stage_id");
+
+    const updatedIds = await setListMemberStage(supabase, user.id, { listId, stageId, ...parseStageMembers(body) });
+    return NextResponse.json({ success: true, updated_ids: updatedIds });
+});
+
 // DELETE - Remove a contact from a list
 export const DELETE = withUser(async (req, { supabase, user }) => {
     const { searchParams } = new URL(req.url);
-    const listId = requiredNumber(searchParams.get("list_id"), "list_id");
-    const peopleId = requiredNumber(searchParams.get("people_id"), "people_id");
+    const listId = requiredRolodexId(searchParams.get("list_id"), "list_id");
+    const peopleId = requiredRolodexId(searchParams.get("people_id"), "people_id");
 
     await deleteListMember(supabase, user.id, { listId, peopleId });
     return NextResponse.json({ success: true });
