@@ -14,16 +14,22 @@ The web app runs at [http://localhost:3000](http://localhost:3000).
 Run these checks before shipping changes.
 
 ```bash
-npm run lint
-npm run typecheck
-npm test
+npm run check
 npm run build
+npm run test:browser
 npm audit --omit=dev
 ```
 
-The production build also runs lint and TypeScript checks. To run an individual
-suite, use `npm run test:auth`, `npm run test:lists`, `npm run test:settings`, or
-`npm run test:x`. The tests use mocked services.
+`npm run check` runs ESLint with zero warnings, Next.js route type generation,
+TypeScript, and the full test suite. The tests use mocked services and run
+without production secrets. Run a single suite with, for example,
+`npx tsx --test tests/rolodex/*.test.ts`. The web CI workflow runs the same
+checks on pull requests and on pushes to main.
+
+Run the browser suite after building. It launches local Chrome, serves the
+built Rolodex from disk, and intercepts network traffic with fixture accounts.
+Set `CHROME_PATH` to use a different Chrome or Chromium executable. The suite
+requires no running development server or live account.
 
 ## Contact lists
 
@@ -42,8 +48,9 @@ Use the deployed HTTPS origin for `NEXT_PUBLIC_APP_URL` in production. The local
 development server uses its current loopback origin.
 
 - Apply the existing Supabase migrations for `allowlist`, `waitlist`,
-  `user_payments`, and their row-level security policies. Store invited email
-  addresses in lowercase. Joining the waitlist does not grant access.
+  `user_payments`, and their row-level security policies. Include the policy
+  restrictions in `20260208230000_lock_down_public_data_exposure.sql`.
+  Manage invitations directly in the database and store addresses in lowercase. Joining the waitlist does not grant access.
 - `POST /api/auth/magic-link` checks the invitation and sends a one-time link
   through Resend. The web callback exchanges a token hash or PKCE code for a
   cookie session. Native clients can request the exact `/auth/electron-callback`
@@ -84,6 +91,18 @@ characters). The server encrypts tokens for each account before storage.
 The settings API returns only whether a token is saved. There is no shared
 X credential or environment fallback. `SERPAPI_KEY` is for LinkedIn only.
 
+## Slack
+
+Each workspace connects to a single Hearth account. Only the Slack user who
+authorized the connection can send messages to that account. Connections
+without an installer ID require reconnection in Settings. Disconnect the old
+account before transferring a workspace.
+
+Signed events are acknowledged before processing. Duplicate suppression, rate
+limits, and refresh coordination are per process. Separate server instances
+can still receive the same event. Test with a dedicated workspace before
+enabling an installation for real contacts.
+
 ## Repo Layout
 
 ```txt
@@ -108,4 +127,14 @@ For authenticated API routes, prefer `withUser` from `src/server/api/route.ts`. 
 
 For Rolodex UI, use `src/features/rolodex` as the feature boundary. The `/app/rolodex` route imports that feature through `src/features/rolodex/index.ts`.
 
-Generated Contentful export error logs are ignored via `.gitignore`; do not commit timestamped export artifacts.
+Keep filters, display logic, and serialization independent of the DOM. Profile
+drafts belong to the selected contact. The shared collection hooks own initial
+reads, cancellation, and live refreshes. Server-side contact operations belong
+in `src/server/rolodex`. Check ownership before writing related records and
+bind queries to the verified user ID.
+
+The shared Supabase test fixture in `tests/support/database.ts` captures requests
+using the real query builder with a mocked HTTP transport. Avoid logging message
+bodies, contact details, OAuth tokens, and raw provider responses.
+
+Keep generated Contentful export error logs out of version control.
