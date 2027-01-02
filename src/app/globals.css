@@ -299,6 +299,16 @@ body {
   }
 }
 
+/* shadcn's current defaults, limited to settings so other pages keep their look. */
+@layer components {
+  .settings-theme {
+    --radius: 0.625rem;
+    --ring: 0 0% 63%;
+    --destructive: 357 100% 45%;
+    @apply text-foreground antialiased;
+  }
+}
+
 /* Ultra-modern table animations */
 @layer utilities {
   .animate-in {

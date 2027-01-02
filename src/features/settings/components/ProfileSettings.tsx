@@ -100,17 +100,17 @@ export default function ProfileSettings({ profile }: { profile: Profile }) {
                 description="Hearth skips these when it matches calendar guests to contacts."
             >
                 {linkedEmails && linkedEmails.length > 0 && (
-                    <ul className="mb-4 divide-y rounded-lg border">
+                    <ul className="mb-4 divide-y">
                         {linkedEmails.map(email => (
-                            <li key={email} className="flex min-h-[2.75rem] items-center gap-2 py-1 pl-3 pr-1.5">
+                            <li key={email} className="flex min-h-[2.75rem] items-center gap-2 py-1">
                                 <span className="min-w-0 flex-1 truncate text-sm">{email}</span>
                                 {email === signInEmail ? (
-                                    <Badge variant="secondary" className="mr-1.5 font-medium">Sign-in</Badge>
+                                    <Badge variant="secondary">Sign-in</Badge>
                                 ) : (
                                     <Button
                                         variant="ghost"
                                         size="icon"
-                                        className="h-8 w-8 text-muted-foreground"
+                                        className="text-muted-foreground"
                                         aria-label={`Remove ${email}`}
                                         disabled={savingEmails}
                                         onClick={() => void removeEmail(email)}

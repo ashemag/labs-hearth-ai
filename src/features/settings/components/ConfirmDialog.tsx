@@ -11,6 +11,8 @@ import {
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { settingsTheme } from "../theme";
 
 interface ConfirmDialogProps {
     /** The button that opens the dialog. */
@@ -25,9 +27,9 @@ export default function ConfirmDialog({ children, title, description, action, on
     return (
         <AlertDialog>
             <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
-            <AlertDialogContent className="text-foreground">
+            <AlertDialogContent className={cn(settingsTheme, "max-w-sm rounded-xl border-0 p-4 ring-1 ring-foreground/10")}>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>{title}</AlertDialogTitle>
+                    <AlertDialogTitle className="font-medium tracking-normal">{title}</AlertDialogTitle>
                     <AlertDialogDescription>{description}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

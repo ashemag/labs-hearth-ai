@@ -106,14 +106,14 @@ export default function CalendarGuests({ profile }: { profile: Profile }) {
                 : `${guests.length} ${guests.length === 1 ? "person" : "people"} from your calendar.`}
             action={reviewing ? (
                 <div className="flex gap-2">
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSuggestions([])}>Cancel</Button>
-                    <Button size="sm" disabled={busy} onClick={() => void acceptAll()}>
+                    <Button variant="ghost" disabled={busy} onClick={() => setSuggestions([])}>Cancel</Button>
+                    <Button disabled={busy} onClick={() => void acceptAll()}>
                         {acceptingAll && <Spinner />}
                         Accept all
                     </Button>
                 </div>
             ) : (
-                <Button size="sm" disabled={suggesting || busy} onClick={() => void suggest()}>
+                <Button disabled={suggesting || busy} onClick={() => void suggest()}>
                     {suggesting ? <Spinner /> : <Sparkles aria-hidden="true" className="h-4 w-4" />}
                     {suggesting ? "Finding matches…" : "Suggest matches"}
                 </Button>
@@ -126,16 +126,16 @@ export default function CalendarGuests({ profile }: { profile: Profile }) {
                     <AlertDescription>{suggestError}</AlertDescription>
                 </Alert>
             )}
-            <ul className="divide-y rounded-lg border">
+            <ul className="divide-y">
                 {reviewing ? suggestions.map(suggestion => {
                     const email = suggestion.attendee_email;
                     return (
-                        <li key={email} className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 p-3">
+                        <li key={email} className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
                             <Guest guest={suggestion}>
                                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
                                     <span className="text-sm">{describeSuggestion(suggestion)}</span>
                                     {suggestion.action !== "skip" && (
-                                        <Badge variant={suggestion.confidence === "high" ? "secondary" : "outline"} className="font-medium">
+                                        <Badge variant={suggestion.confidence === "high" ? "secondary" : "outline"}>
                                             {suggestion.confidence} confidence
                                         </Badge>
                                     )}
@@ -144,10 +144,10 @@ export default function CalendarGuests({ profile }: { profile: Profile }) {
                             </Guest>
                             <div className="flex items-center gap-1">
                                 {suggestion.action !== "me" && (
-                                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => void markAsMe(email)}>This is me</Button>
+                                    <Button variant="ghost" disabled={busy} onClick={() => void markAsMe(email)}>This is me</Button>
                                 )}
                                 {suggestion.action !== "skip" && (
-                                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void accept(suggestion)}>
+                                    <Button variant="outline" disabled={busy} onClick={() => void accept(suggestion)}>
                                         {pending === email && <Spinner />}
                                         Accept
                                     </Button>
@@ -155,7 +155,7 @@ export default function CalendarGuests({ profile }: { profile: Profile }) {
                                 <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-8 w-8 text-muted-foreground"
+                                    className="text-muted-foreground"
                                     aria-label={`Dismiss the suggestion for ${email}`}
                                     disabled={busy}
                                     onClick={() => dismissSuggestion(email)}
@@ -168,10 +168,10 @@ export default function CalendarGuests({ profile }: { profile: Profile }) {
                 }) : guests.map(guest => {
                     const email = guest.attendee_email;
                     return (
-                        <li key={email} className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 p-3">
+                        <li key={email} className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
                             <Guest guest={guest} />
                             <div className="flex items-center gap-1">
-                                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void markAsMe(email)}>This is me</Button>
+                                <Button variant="ghost" disabled={busy} onClick={() => void markAsMe(email)}>This is me</Button>
                                 <ContactCombobox
                                     label={guest.attendee_name || email}
                                     defaultName={guest.attendee_name}

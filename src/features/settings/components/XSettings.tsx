@@ -72,7 +72,7 @@ export default function XSettings() {
                             and copy the Bearer Token from Keys and Tokens.
                         </>
                     }
-                    action={data.hasToken && <Badge variant="secondary" className="font-medium">Configured</Badge>}
+                    action={data.hasToken && <Badge variant="secondary">Configured</Badge>}
                 >
                     <form autoComplete="off" onSubmit={save} className="space-y-5">
                         <div className="space-y-2">

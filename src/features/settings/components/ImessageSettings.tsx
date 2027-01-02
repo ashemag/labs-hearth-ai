@@ -65,7 +65,7 @@ export default function ImessageSettings() {
                     title="Not matched yet"
                     description={`${unmatched.length} ${unmatched.length === 1 ? "person" : "people"}. Select someone to read recent messages.`}
                 >
-                    <ul className="divide-y rounded-lg border">
+                    <ul className="divide-y">
                         {unmatched.map(item => {
                             const handle = formatHandle(item.handle_id);
                             const name = item.contact_name || handle;
@@ -73,8 +73,8 @@ export default function ImessageSettings() {
                             const isOpen = expanded === item.handle_id;
                             const HandleIcon = item.handle_id.includes("@") ? Mail : Phone;
                             return (
-                                <li key={item.handle_id}>
-                                    <div className="flex flex-wrap items-center justify-end gap-2 p-3">
+                                <li key={item.handle_id} className="py-3 first:pt-0 last:pb-0">
+                                    <div className="flex flex-wrap items-center justify-end gap-2">
                                         <button
                                             type="button"
                                             aria-expanded={isOpen}
@@ -112,7 +112,7 @@ export default function ImessageSettings() {
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                className="h-8 w-8 text-muted-foreground"
+                                                className="text-muted-foreground"
                                                 aria-label={`Hide ${name} for now`}
                                                 title="Hide for now"
                                                 disabled={pending === item.handle_id}
@@ -145,7 +145,7 @@ function MessagePreview({ handleId }: { handleId: string }) {
     }, [data]);
 
     return (
-        <div ref={scroller} tabIndex={0} role="region" aria-label="Recent messages" className="max-h-64 space-y-1.5 overflow-y-auto border-t bg-muted/40 p-3">
+        <div ref={scroller} tabIndex={0} role="region" aria-label="Recent messages" className="mt-3 max-h-64 space-y-1.5 overflow-y-auto rounded-lg bg-muted/50 p-3">
             {messages.map((message, index) => (
                 <div key={index} className={cn("flex", message.is_from_me && "justify-end")}>
                     <p

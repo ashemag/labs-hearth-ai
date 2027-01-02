@@ -104,7 +104,7 @@ export default function CalendarSettings({ profile, syncing, connectError }: Cal
                 <SettingsCard
                     title="Google accounts"
                     action={
-                        <Button size="sm" variant={accounts.length > 0 ? "outline" : "default"} disabled={!!connecting} onClick={() => void connect()}>
+                        <Button variant={accounts.length > 0 ? "outline" : "default"} disabled={!!connecting} onClick={() => void connect()}>
                             {connecting === "new" ? <Spinner /> : <Plus aria-hidden="true" className="h-4 w-4" />}
                             {accounts.length > 0 ? "Add account" : "Connect Google"}
                         </Button>
@@ -113,21 +113,21 @@ export default function CalendarSettings({ profile, syncing, connectError }: Cal
                     {accounts.length === 0 ? (
                         <SettingsEmpty icon={<Calendar aria-hidden="true" className="h-5 w-5" />} title="No accounts connected" />
                     ) : (
-                        <ul className="divide-y rounded-lg border">
+                        <ul className="divide-y">
                             {accounts.map(account => {
                                 const needsReconnect = account.connection_status === "needs_reconnect";
                                 return (
-                                    <li key={account.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
+                                    <li key={account.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
                                         <div className="min-w-[12rem] flex-1">
                                             <p className="truncate text-sm font-medium">{account.google_email}</p>
                                             <p className="text-xs text-muted-foreground">{describe(account)}</p>
                                         </div>
                                         <div className="flex items-center gap-1">
                                             {!needsReconnect && isLive(account) && (
-                                                <Badge variant="secondary" className="mr-1 font-medium">Live</Badge>
+                                                <Badge variant="secondary" className="mr-1">Live</Badge>
                                             )}
                                             <Button
-                                                size="sm"
+                                               
                                                 variant={needsReconnect ? "default" : "ghost"}
                                                 disabled={!!connecting}
                                                 onClick={() => void connect(account)}
@@ -144,7 +144,7 @@ export default function CalendarSettings({ profile, syncing, connectError }: Cal
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    className="h-8 w-8 text-muted-foreground"
+                                                    className="text-muted-foreground"
                                                     aria-label={`Disconnect ${account.google_email}`}
                                                     disabled={disconnecting === account.id}
                                                 >
