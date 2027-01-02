@@ -3,15 +3,6 @@ const nextConfig = {
   // Keep local auth redirects on the host that owns the browser's cookies.
   // Next otherwise rewrites 127.0.0.1 to localhost in middleware.
   skipMiddlewareUrlNormalize: process.env.NODE_ENV === "development",
-  webpack(config) {
-    // shader support
-    config.module.rules.push({
-      test: /\.(glsl|vs|fs|vert|frag)$/,
-      exclude: /node_modules/,
-      use: ["raw-loader", "glslify-loader"],
-    });
-    return config;
-  },
   images: {
     domains: [
       "i.pravatar.cc",

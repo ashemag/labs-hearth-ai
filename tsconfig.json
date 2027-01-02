@@ -33,8 +33,6 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    "src/app/careers/[id]",
-    "**/*.glsl",
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [

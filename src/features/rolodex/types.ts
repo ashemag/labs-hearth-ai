@@ -127,27 +127,6 @@ export type StageDraft = Omit<ListStage, "id"> & { id?: number };
 
 export type ListUpdates = Partial<Pick<RolodexList, "name" | "emoji" | "pinned">> & { stages?: StageDraft[] };
 
-export interface ObjectiveRule {
-    id: number;
-    rule_text: string;
-}
-
-export interface ObjectiveStage {
-    id: number;
-    name: string;
-    color: string;
-    position: number;
-    rules: ObjectiveRule[];
-    member_ids: number[];
-}
-
-export interface NetworkObjective {
-    id: number;
-    name: string;
-    excluded_member_ids: number[];
-    stages: ObjectiveStage[];
-}
-
 export interface Todo {
     id: number;
     contactId: number;
