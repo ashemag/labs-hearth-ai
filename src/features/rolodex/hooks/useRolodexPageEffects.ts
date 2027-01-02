@@ -9,7 +9,6 @@ interface UseRolodexPageEffectsInput {
     setGeneratingSummaryFor: React.Dispatch<React.SetStateAction<number | null>>;
     setContacts: React.Dispatch<React.SetStateAction<Contact[]>>;
     setContextMenu: React.Dispatch<React.SetStateAction<ContextMenuState | null>>;
-    setListContextMenu: React.Dispatch<React.SetStateAction<{ x: number; y: number; listId: number } | null>>;
     setShowListSubmenu: React.Dispatch<React.SetStateAction<boolean>>;
     setSelectedContacts: React.Dispatch<React.SetStateAction<Set<number>>>;
     showTodoSheet: boolean;
@@ -26,7 +25,6 @@ export function useRolodexPageEffects({
     setGeneratingSummaryFor,
     setContacts,
     setContextMenu,
-    setListContextMenu,
     setShowListSubmenu,
     setSelectedContacts,
     showTodoSheet,
@@ -73,17 +71,15 @@ export function useRolodexPageEffects({
     useEffect(() => {
         const handleClick = (event: MouseEvent) => {
             const target = event.target as HTMLElement | null;
-            if (target?.closest("[data-rolodex-context-menu='true'], [data-rolodex-list-context-menu='true'], [data-rolodex-menu-trigger='true']")) {
+            if (target?.closest("[data-rolodex-context-menu='true'], [data-rolodex-menu-trigger='true']")) {
                 return;
             }
             setContextMenu(null);
-            setListContextMenu(null);
             setShowListSubmenu(false);
         };
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === "Escape") {
                 setContextMenu(null);
-                setListContextMenu(null);
                 setShowListSubmenu(false);
                 setSelectedContacts(new Set());
             }
@@ -95,7 +91,7 @@ export function useRolodexPageEffects({
             document.removeEventListener("click", handleClick);
             document.removeEventListener("keydown", handleKeyDown);
         };
-    }, [setContextMenu, setListContextMenu, setSelectedContacts, setShowListSubmenu]);
+    }, [setContextMenu, setSelectedContacts, setShowListSubmenu]);
 
     useEffect(() => {
         localStorage.setItem("rolodex-todo-sheet-open", showTodoSheet ? "true" : "false");

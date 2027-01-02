@@ -16,19 +16,15 @@ import {
     X,
     Trash2,
     Merge,
-    Pencil,
     Check,
     Search,
     CheckCircle2,
     ChevronRight,
     ClipboardList,
     PanelRightClose,
-    Pin,
-    PinOff,
     Eye,
     Sparkles,
     LogOut,
-    Palette,
     Settings,
     ImagePlus,
     ThumbsDown,
@@ -37,7 +33,7 @@ import { SignOutButton } from "@/features/auth/SignOutButton";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/Sheet";
 import ChatWidget from "@/components/ChatWidget";
 import SketchedHearth from "@/components/hearth/SketchedHearth";
-import type { Contact, RolodexList, ContextMenuState, DiscoveryResult, Note } from "./types";
+import type { Contact, ListUpdates, ContextMenuState, DiscoveryResult, Note } from "./types";
 import CommandSearchModal from "./components/CommandSearchModal";
 import AddContactModal from "./components/AddContactModal";
 import DiscoveryPanel from "./components/DiscoveryPanel";
@@ -106,10 +102,6 @@ export default function RolodexPage() {
     const [locationSuggestionIndex, setLocationSuggestionIndex] = useState(0);
     const [activeList, setActiveList] = useState<ActiveList>("curated");
     const [showNewListInput, setShowNewListInput] = useState(false);
-    const [listPickerOpen, setListPickerOpen] = useState<number | null>(null);
-    const [listContextMenu, setListContextMenu] = useState<{ x: number; y: number; listId: number } | null>(null);
-    const [renamingListId, setRenamingListId] = useState<number | null>(null);
-    const [renameListValue, setRenameListValue] = useState("");
     const [newListName, setNewListName] = useState("");
     const [creatingList, setCreatingList] = useState(false);
     const [showListDropdownFor, setShowListDropdownFor] = useState<number | null>(null);
@@ -150,7 +142,6 @@ export default function RolodexPage() {
     const [boostImagePreview, setBoostImagePreview] = useState<string | null>(null);
     const [boostDragOver, setBoostDragOver] = useState(false);
     const [boostExtracting, setBoostExtracting] = useState(false);
-    const pendingListDeleteRef = useRef<{ list: RolodexList; timeoutId: ReturnType<typeof setTimeout> } | null>(null);
     const {
         completedTodosExpanded,
         setCompletedTodosExpanded,
@@ -285,7 +276,6 @@ export default function RolodexPage() {
         setGeneratingSummaryFor,
         setContacts,
         setContextMenu,
-        setListContextMenu,
         setShowListSubmenu,
         setSelectedContacts,
         showTodoSheet,
@@ -1094,120 +1084,31 @@ export default function RolodexPage() {
         }
     };
 
-    const handleDeleteList = (listId: number) => {
-        // Cancel any existing pending delete and execute it immediately
-        if (pendingListDeleteRef.current) {
-            clearTimeout(pendingListDeleteRef.current.timeoutId);
-            fetch(`/api/rolodex/lists?id=${pendingListDeleteRef.current.list.id}`, {
-                method: "DELETE",
-                credentials: "include",
-            }).catch((err) => console.error("Error deleting list:", err));
-            pendingListDeleteRef.current = null;
-        }
-
-        const listToDelete = lists.find((l) => l.id === listId);
-        if (!listToDelete) return;
-
-        // Optimistically remove
-        setLists((prev) => prev.filter((l) => l.id !== listId));
-        if (activeList === listId) {
-            setActiveList("curated");
-        }
-
-        // Schedule actual delete after 5 seconds
-        const timeoutId = setTimeout(async () => {
-            try {
-                await fetch(`/api/rolodex/lists?id=${listId}`, {
-                    method: "DELETE",
-                    credentials: "include",
-                });
-            } catch (error) {
-                console.error("Error deleting list:", error);
-            }
-            pendingListDeleteRef.current = null;
-        }, 5000);
-
-        pendingListDeleteRef.current = { list: listToDelete, timeoutId };
-
-        toast(`Deleted "${listToDelete.name}"`, {
-            duration: 5000,
-            action: {
-                label: "Undo",
-                onClick: () => {
-                    if (pendingListDeleteRef.current?.list.id === listId) {
-                        clearTimeout(pendingListDeleteRef.current.timeoutId);
-                        setLists((prev) => [...prev, listToDelete].sort((a, b) => a.id - b.id));
-                        pendingListDeleteRef.current = null;
-                    }
-                },
-            },
+    const handleUpdateList = async (listId: number, updates: ListUpdates) => {
+        const res = await fetch("/api/rolodex/lists", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ id: listId, ...updates }),
         });
-    };
+        if (!res.ok) throw new Error("Failed to update list");
 
-    const handleUpdateListAppearance = async (listId: number, updates: { color?: string; emoji?: string }) => {
-        // Optimistic update
         setLists((prev) =>
-            prev.map((l) => (l.id === listId ? { ...l, ...updates, emoji: updates.emoji ?? l.emoji } : l))
+            prev
+                .map((l) => (l.id === listId ? { ...l, ...updates } : l))
+                .sort((a, b) => a.name.localeCompare(b.name))
         );
-
-        try {
-            await fetch("/api/rolodex/lists", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ id: listId, ...updates }),
-            });
-        } catch (error) {
-            console.error("Error updating list appearance:", error);
-        }
     };
 
-    const handleRenameList = async (listId: number, name: string) => {
-        if (!name.trim()) {
-            setRenamingListId(null);
-            return;
-        }
-        setLists((prev) => prev.map((l) => (l.id === listId ? { ...l, name: name.trim() } : l)));
-        try {
-            await fetch("/api/rolodex/lists", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ id: listId, name: name.trim() }),
-            });
-        } catch (error) {
-            console.error("Error renaming list:", error);
-        }
-        setRenamingListId(null);
-    };
+    const handleDeleteList = async (listId: number) => {
+        const res = await fetch(`/api/rolodex/lists?id=${listId}`, {
+            method: "DELETE",
+            credentials: "include",
+        });
+        if (!res.ok) throw new Error("Failed to delete list");
 
-    const handleToggleListPin = async (listId: number, pinned: boolean) => {
-        // Optimistic update
-        setLists((prev) =>
-            prev.map((l) => (l.id === listId ? { ...l, pinned } : l))
-        );
-
-        try {
-            const res = await fetch("/api/rolodex/lists", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ id: listId, pinned }),
-            });
-
-            if (!res.ok) {
-                // Revert on error
-                setLists((prev) =>
-                    prev.map((l) => (l.id === listId ? { ...l, pinned: !pinned } : l))
-                );
-            }
-        } catch (error) {
-            console.error("Error toggling list pin:", error);
-            // Revert on error
-            setLists((prev) =>
-                prev.map((l) => (l.id === listId ? { ...l, pinned: !pinned } : l))
-            );
-        }
+        setLists((prev) => prev.filter((l) => l.id !== listId));
+        setActiveList((current) => (current === listId ? "curated" : current));
     };
 
     const handleAddToList = async (listId: number, peopleId: number) => {
@@ -1982,66 +1883,6 @@ export default function RolodexPage() {
             )}
 
 
-            {/* List Context Menu */}
-            {listContextMenu && (() => {
-                const list = lists.find(l => l.id === listContextMenu.listId);
-                if (!list) return null;
-                return (
-                    <>
-                        <div className="fixed inset-0 z-40" onClick={() => setListContextMenu(null)} />
-                        <div
-                            data-rolodex-list-context-menu="true"
-                            className="fixed z-50 bg-white dark:bg-gray-900 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 py-1 min-w-[180px]"
-                            style={{ left: listContextMenu.x, top: listContextMenu.y }}
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <button
-                                onClick={() => {
-                                    setRenamingListId(list.id);
-                                    setRenameListValue(list.name);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2"
-                            >
-                                <Pencil className="h-4 w-4" />
-                                Rename
-                            </button>
-                            <button
-                                onClick={() => {
-                                    setListPickerOpen(list.id);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2"
-                            >
-                                <Palette className="h-4 w-4" />
-                                Change icon
-                            </button>
-                            <button
-                                onClick={() => {
-                                    handleToggleListPin(list.id, !list.pinned);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2"
-                            >
-                                {list.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
-                                {list.pinned ? "Unpin" : "Pin to sidebar"}
-                            </button>
-                            <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
-                            <button
-                                onClick={() => {
-                                    handleDeleteList(list.id);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center gap-2"
-                            >
-                                <Trash2 className="h-4 w-4" />
-                                Delete list
-                            </button>
-                        </div>
-                    </>
-                );
-            })()}
-
             {/* Delete Confirmation Modal */}
             {deleteConfirm && (
                 <div
@@ -2745,18 +2586,10 @@ export default function RolodexPage() {
                                 setNewListName={setNewListName}
                                 creatingList={creatingList}
                                 handleCreateList={handleCreateList}
-                                renamingListId={renamingListId}
-                                setRenamingListId={setRenamingListId}
-                                renameListValue={renameListValue}
-                                setRenameListValue={setRenameListValue}
-                                handleRenameList={handleRenameList}
-                                listPickerOpen={listPickerOpen}
-                                setListPickerOpen={setListPickerOpen}
-                                handleUpdateListAppearance={handleUpdateListAppearance}
-                                setListContextMenu={setListContextMenu}
+                                onUpdateList={handleUpdateList}
+                                onDeleteList={handleDeleteList}
                                 hiddenListIds={hiddenListIds}
                                 setHiddenListIds={setHiddenListIds}
-                                handleToggleListPin={handleToggleListPin}
                                 onDiscover={handleOpenDiscovery}
                             />
                             <ViewMenu

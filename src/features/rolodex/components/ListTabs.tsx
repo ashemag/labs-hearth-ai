@@ -1,11 +1,13 @@
-import { useState } from "react";
-import { ChevronDown, Compass, Eye, EyeOff, Loader2, MoreHorizontal, Pin, PinOff, Plus } from "lucide-react";
-import data from "@emoji-mart/data";
-import Picker from "@emoji-mart/react";
+import { useRef, useState } from "react";
+import { ChevronDown, Compass, EyeOff, Loader2, Plus } from "lucide-react";
+import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import type { ActiveList } from "../grouping";
-import type { RolodexList } from "../types";
+import type { ListUpdates, RolodexList } from "../types";
+import DeleteListDialog from "./DeleteListDialog";
+import EditListDialog from "./EditListDialog";
+import ListMenu from "./ListMenu";
 
 interface ListTabsProps {
     lists: RolodexList[];
@@ -17,23 +19,14 @@ interface ListTabsProps {
     setNewListName: (name: string) => void;
     creatingList: boolean;
     handleCreateList: () => Promise<void>;
-    renamingListId: number | null;
-    setRenamingListId: (id: number | null) => void;
-    renameListValue: string;
-    setRenameListValue: (value: string) => void;
-    handleRenameList: (listId: number, name: string) => void;
-    listPickerOpen: number | null;
-    setListPickerOpen: (id: number | null) => void;
-    handleUpdateListAppearance: (listId: number, updates: { color?: string; emoji?: string }) => void;
-    setListContextMenu: (menu: { x: number; y: number; listId: number } | null) => void;
+    onUpdateList: (listId: number, updates: ListUpdates) => Promise<void>;
+    onDeleteList: (listId: number) => Promise<void>;
     hiddenListIds: Set<number>;
     setHiddenListIds: React.Dispatch<React.SetStateAction<Set<number>>>;
-    handleToggleListPin: (listId: number, pinned: boolean) => void;
     onDiscover: () => void;
 }
 
 const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-gray-900";
-const iconButton = `flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 ${focusRing}`;
 const menuRow = `flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-gray-900 transition-colors hover:bg-gray-50 ${focusRing}`;
 
 export default function ListTabs({
@@ -46,22 +39,17 @@ export default function ListTabs({
     setNewListName,
     creatingList,
     handleCreateList,
-    renamingListId,
-    setRenamingListId,
-    renameListValue,
-    setRenameListValue,
-    handleRenameList,
-    listPickerOpen,
-    setListPickerOpen,
-    handleUpdateListAppearance,
-    setListContextMenu,
+    onUpdateList,
+    onDeleteList,
     hiddenListIds,
     setHiddenListIds,
-    handleToggleListPin,
     onDiscover,
 }: ListTabsProps) {
     const [menuOpen, setMenuOpen] = useState(false);
-    const pickerList = lists.find((list) => list.id === listPickerOpen);
+    const [tabMenuOpen, setTabMenuOpen] = useState(false);
+    // The list stays set while a dialog closes, so its text doesn't vanish mid-fade.
+    const [dialog, setDialog] = useState<{ kind: "edit" | "delete"; list: RolodexList; open: boolean } | null>(null);
+    const listsTriggerRef = useRef<HTMLButtonElement>(null);
     // An unpinned list gets a tab while it is open, so it's clear what the page is showing.
     const tabs: { id: ActiveList; label: string; list?: RolodexList }[] = [
         { id: "curated", label: "Curated" },
@@ -76,6 +64,25 @@ export default function ListTabs({
         setNewListName("");
     };
 
+    const openDialog = (kind: "edit" | "delete", list: RolodexList) => {
+        setMenuOpen(false);
+        setDialog({ kind, list, open: true });
+    };
+    const closeDialog = () => setDialog((current) => current && { ...current, open: false });
+    const focusListsTrigger = (event: Event) => {
+        // The menu that opened the dialog may be gone by now.
+        event.preventDefault();
+        listsTriggerRef.current?.focus();
+    };
+
+    const togglePin = async (list: RolodexList) => {
+        try {
+            await onUpdateList(list.id, { pinned: !list.pinned });
+        } catch {
+            toast.error(`Couldn’t ${list.pinned ? "unpin" : "pin"} “${list.name}”`);
+        }
+    };
+
     return (
         <div className="relative flex min-w-0 items-center gap-2 sm:flex-1">
             <nav
@@ -84,23 +91,6 @@ export default function ListTabs({
             >
                 {tabs.map(({ id, label, list }) => {
                     const isActive = activeList === id;
-                    if (list && renamingListId === list.id) {
-                        return (
-                            <input
-                                key={id}
-                                autoFocus
-                                aria-label="List name"
-                                value={renameListValue}
-                                onChange={(e) => setRenameListValue(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === "Enter") handleRenameList(list.id, renameListValue);
-                                    if (e.key === "Escape") setRenamingListId(null);
-                                }}
-                                onBlur={() => handleRenameList(list.id, renameListValue)}
-                                className="w-40 shrink-0 border-b border-gray-400 bg-transparent text-sm font-medium tracking-[-0.01em] text-gray-900 outline-none"
-                            />
-                        );
-                    }
                     return (
                         <div key={id} className="flex shrink-0 items-center gap-1">
                             <button
@@ -109,7 +99,8 @@ export default function ListTabs({
                                 onClick={() => setActiveList(id)}
                                 onContextMenu={list && ((e) => {
                                     e.preventDefault();
-                                    setListContextMenu({ x: e.clientX, y: e.clientY, listId: list.id });
+                                    setActiveList(list.id);
+                                    setTabMenuOpen(true);
                                 })}
                                 className={cn(
                                     "whitespace-nowrap rounded py-1 text-sm font-medium tracking-[-0.01em] transition-colors",
@@ -120,22 +111,15 @@ export default function ListTabs({
                                 {list?.emoji ? `${list.emoji} ` : ""}{label}
                             </button>
                             {isActive && list && (
-                                <button
-                                    type="button"
-                                    data-rolodex-menu-trigger="true"
-                                    aria-label={`Options for ${list.name}`}
-                                    onClick={(e) => {
-                                        const rect = e.currentTarget.getBoundingClientRect();
-                                        setListContextMenu({
-                                            x: Math.min(rect.left, window.innerWidth - 200),
-                                            y: rect.bottom + 4,
-                                            listId: list.id,
-                                        });
-                                    }}
-                                    className={cn(iconButton, "h-7 w-7")}
-                                >
-                                    <MoreHorizontal className="h-4 w-4" />
-                                </button>
+                                <ListMenu
+                                    list={list}
+                                    open={tabMenuOpen}
+                                    onOpenChange={setTabMenuOpen}
+                                    onEdit={() => openDialog("edit", list)}
+                                    onDelete={() => openDialog("delete", list)}
+                                    onTogglePin={() => togglePin(list)}
+                                    className="h-7 w-7"
+                                />
                             )}
                         </div>
                     );
@@ -149,7 +133,7 @@ export default function ListTabs({
                     if (!open) closeNewList();
                 }}
             >
-                <PopoverTrigger className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 data-[state=open]:bg-gray-50 data-[state=open]:text-gray-900", focusRing)}>
+                <PopoverTrigger ref={listsTriggerRef} className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 data-[state=open]:bg-gray-50 data-[state=open]:text-gray-900", focusRing)}>
                     Lists
                     <ChevronDown className="h-3.5 w-3.5" />
                 </PopoverTrigger>
@@ -180,28 +164,21 @@ export default function ListTabs({
                                                 <span className="truncate">{list.name}</span>
                                                 <span className="tabular-nums text-gray-500">{list.member_count}</span>
                                             </button>
-                                            <button
-                                                type="button"
-                                                aria-label={isHidden ? `Show people in ${list.name}` : `Hide people in ${list.name}`}
-                                                title={isHidden ? "Show these people" : "Hide these people"}
-                                                onClick={() => setHiddenListIds((prev) => {
+                                            {isHidden && (
+                                                <EyeOff className="h-3.5 w-3.5 shrink-0 text-gray-500" aria-label="Hidden" />
+                                            )}
+                                            <ListMenu
+                                                list={list}
+                                                onEdit={() => openDialog("edit", list)}
+                                                onDelete={() => openDialog("delete", list)}
+                                                onTogglePin={() => togglePin(list)}
+                                                isHidden={isHidden}
+                                                onToggleHidden={() => setHiddenListIds((prev) => {
                                                     const next = new Set(prev);
                                                     if (!next.delete(list.id)) next.add(list.id);
                                                     return next;
                                                 })}
-                                                className={iconButton}
-                                            >
-                                                {isHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                aria-label={list.pinned ? `Unpin ${list.name}` : `Pin ${list.name}`}
-                                                title={list.pinned ? "Unpin from the top" : "Pin to the top"}
-                                                onClick={() => handleToggleListPin(list.id, !list.pinned)}
-                                                className={iconButton}
-                                            >
-                                                {list.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
-                                            </button>
+                                            />
                                         </div>
                                     );
                                 })}
@@ -256,35 +233,26 @@ export default function ListTabs({
                 </PopoverContent>
             </Popover>
 
-            {pickerList && (
-                <>
-                    <div className="fixed inset-0 z-40" onClick={() => setListPickerOpen(null)} />
-                    <div className="absolute left-0 top-full z-50 mt-2">
-                        <Picker
-                            data={data}
-                            onEmojiSelect={(emoji: { native: string }) => {
-                                handleUpdateListAppearance(pickerList.id, { emoji: emoji.native });
-                                setListPickerOpen(null);
-                            }}
-                            theme="light"
-                            previewPosition="none"
-                            skinTonePosition="none"
-                            perLine={8}
-                        />
-                        {pickerList.emoji && (
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    handleUpdateListAppearance(pickerList.id, { emoji: "" });
-                                    setListPickerOpen(null);
-                                }}
-                                className="mt-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50"
-                            >
-                                Remove emoji
-                            </button>
-                        )}
-                    </div>
-                </>
+            {dialog?.kind === "edit" && (
+                <EditListDialog
+                    list={dialog.list}
+                    open={dialog.open}
+                    onClose={closeDialog}
+                    onSave={(updates) => onUpdateList(dialog.list.id, updates)}
+                    onCloseAutoFocus={focusListsTrigger}
+                />
+            )}
+            {dialog?.kind === "delete" && (
+                <DeleteListDialog
+                    list={dialog.list}
+                    open={dialog.open}
+                    onClose={closeDialog}
+                    onDelete={async () => {
+                        await onDeleteList(dialog.list.id);
+                        toast(`Deleted “${dialog.list.name}”`);
+                    }}
+                    onCloseAutoFocus={focusListsTrigger}
+                />
             )}
         </div>
     );
