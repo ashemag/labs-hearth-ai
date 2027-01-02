@@ -7,7 +7,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useResource } from "../hooks/useResource";
 import { errorMessage, requestJson } from "../request";
-import { settingsTheme } from "../theme";
 import ConfirmDialog from "./ConfirmDialog";
 import { SettingsCard, SettingsError, SettingsLoading, SettingsSection } from "./SettingsSection";
 import Spinner from "./Spinner";
@@ -79,7 +78,7 @@ export default function AiSettings() {
                             <Label htmlFor="ai-provider">Provider</Label>
                             <Select value={provider} onValueChange={setProvider} disabled={!!pending}>
                                 <SelectTrigger id="ai-provider"><SelectValue /></SelectTrigger>
-                                <SelectContent className={settingsTheme}>
+                                <SelectContent className="settings-theme">
                                     {providers.map(({ value, label }) => (
                                         <SelectItem key={value} value={value}>{label}</SelectItem>
                                     ))}

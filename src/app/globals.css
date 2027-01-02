@@ -14,12 +14,6 @@
   }
 }
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
-  /* apple font -- New York */
-  /* font-family: -apple-system-ui-serif, ui-serif, 'Georgia', serif; */
-}
-
 .bg-noise {
   /* Standard syntax */
   background-image: url(/backgrounds/noise_nonhome.png);
@@ -304,7 +298,7 @@ body {
   .settings-theme {
     --radius: 0.625rem;
     --destructive: 357 100% 45%;
-    @apply text-foreground antialiased;
+    @apply text-foreground;
   }
 }
 

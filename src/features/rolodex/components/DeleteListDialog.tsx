@@ -55,7 +55,7 @@ export default function DeleteListDialog({ list, open, onClose, onDelete, onClos
         <AlertDialog open={open} onOpenChange={(next) => !next && !deleting && close()}>
             <AlertDialogContent
                 onCloseAutoFocus={onCloseAutoFocus}
-                className="max-w-sm rounded-2xl border-gray-200 font-inter"
+                className="max-w-sm rounded-2xl border-gray-200"
             >
                 <AlertDialogHeader>
                     <AlertDialogTitle className="break-words leading-snug">Delete “{list.name}”?</AlertDialogTitle>

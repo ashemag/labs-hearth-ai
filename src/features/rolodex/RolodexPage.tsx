@@ -1675,7 +1675,7 @@ export default function RolodexPage() {
     }
 
     return (
-        <div className="min-h-screen bg-white font-inter text-gray-900 safe-area-inset">
+        <div className="min-h-screen bg-white text-gray-900 safe-area-inset">
             {/* Command+K Search Modal */}
             {showCommandSearch && (
                 <CommandSearchModal
@@ -1892,7 +1892,7 @@ export default function RolodexPage() {
                         className="bg-white dark:bg-gray-900 rounded-xl w-full max-w-sm p-6 shadow-2xl"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+                        <h3 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white mb-2">
                             Delete contact
                         </h3>
                         <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
@@ -2168,7 +2168,7 @@ export default function RolodexPage() {
                                     <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-4">
                                         <Sparkles className="h-8 w-8 text-gray-400 dark:text-gray-500" />
                                     </div>
-                                    <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                                    <h3 className="text-lg font-medium tracking-tight text-gray-900 dark:text-white mb-2">
                                         No compliments yet
                                     </h3>
                                     <p className="text-sm text-gray-500 dark:text-gray-400 max-w-[240px]">
@@ -2394,7 +2394,7 @@ export default function RolodexPage() {
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="flex items-center justify-between mb-4">
-                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                            <h2 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
                                 Add To Do
                             </h2>
                             <button
@@ -2480,7 +2480,7 @@ export default function RolodexPage() {
                         >
                             <Search className="h-4 w-4" />
                             <span className="hidden text-[13px] sm:inline">Search</span>
-                            <kbd className="hidden font-inter text-xs sm:inline">⌘K</kbd>
+                            <kbd className="hidden font-sans text-xs sm:inline">⌘K</kbd>
                         </button>
                         <button type="button" aria-label="To dos" title="To dos" onClick={() => setShowTodoSheet(true)} className={`${headerButton} w-9`}>
                             <ClipboardList className="h-4 w-4" />
@@ -2633,7 +2633,7 @@ export default function RolodexPage() {
                             />
                         ) : (
                             <div className="border-t border-gray-200 py-20 text-center">
-                                <p className="text-[15px] font-medium text-gray-900">No one here yet</p>
+                                <p className="text-sm font-medium text-gray-900">No one here yet</p>
                                 <p className="mt-1 text-[13px] text-gray-500">
                                     {activeList === "curated"
                                         ? "People appear here once you write a note about them."
@@ -2658,7 +2658,7 @@ export default function RolodexPage() {
                 {/* Empty State */}
                 {!loading && contacts.length === 0 && (
                     <div className="py-24 text-center">
-                        <p className="text-[17px] font-medium tracking-[-0.015em] text-gray-900">Start with one person</p>
+                        <p className="text-base font-medium tracking-tight text-gray-900">Start with one person</p>
                         <p className="mt-1.5 text-[13px] text-gray-500">Add someone by name, or by their X handle.</p>
                         <button
                             type="button"

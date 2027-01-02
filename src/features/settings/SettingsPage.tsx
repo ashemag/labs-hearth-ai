@@ -13,7 +13,6 @@ import ProfileSettings from "./components/ProfileSettings";
 import SlackSettings from "./components/SlackSettings";
 import XSettings from "./components/XSettings";
 import { useProfile } from "./hooks/useProfile";
-import { settingsTheme } from "./theme";
 
 const tabs = [
     { id: "profile", label: "Profile", icon: User },
@@ -41,7 +40,7 @@ export default function SettingsPage() {
     }, [activeTab]);
 
     return (
-        <div className={cn(settingsTheme, "min-h-screen bg-background")}>
+        <div className="settings-theme min-h-screen bg-background">
             <div className="mx-auto max-w-5xl px-4 pb-16 pt-6 sm:px-8 sm:pt-10">
                 <Link
                     href="/app/rolodex"

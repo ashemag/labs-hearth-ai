@@ -46,7 +46,7 @@ export default function AddContactModal({
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="flex items-center justify-between mb-6">
-                    <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                    <h2 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
                         Add Contact
                     </h2>
                     <button

@@ -103,7 +103,7 @@ export default function ListTabs({
                                     setTabMenuOpen(true);
                                 })}
                                 className={cn(
-                                    "whitespace-nowrap rounded py-1 text-sm font-medium tracking-[-0.01em] transition-colors",
+                                    "whitespace-nowrap rounded py-1 text-sm font-medium transition-colors",
                                     focusRing,
                                     isActive ? "text-gray-900" : "text-gray-500 hover:text-gray-900"
                                 )}
@@ -139,7 +139,7 @@ export default function ListTabs({
                 </PopoverTrigger>
                 <PopoverContent
                     align="start"
-                    className="w-72 rounded-xl border-gray-200 p-1.5 font-inter shadow-lg shadow-gray-900/5"
+                    className="w-72 rounded-xl border-gray-200 p-1.5 shadow-lg shadow-gray-900/5"
                 >
                     {lists.length > 0 && (
                         <>

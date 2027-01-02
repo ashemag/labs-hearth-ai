@@ -48,7 +48,7 @@ export default function ListMenu({
             <DropdownMenuContent
                 align="start"
                 collisionPadding={12}
-                className="w-48 rounded-xl border-gray-200 p-1.5 font-inter shadow-lg shadow-gray-900/5"
+                className="w-48 rounded-xl border-gray-200 p-1.5 shadow-lg shadow-gray-900/5"
             >
                 <DropdownMenuItem className={item} onSelect={onEdit}>
                     <Pencil />

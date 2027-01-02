@@ -108,7 +108,7 @@ const ContactRow = memo(function ContactRow({
             <div className="min-w-0 flex-1">
                 <button
                     type="button"
-                    className="block max-w-full truncate rounded text-left text-[15px] font-medium leading-5 tracking-[-0.01em] text-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
+                    className="block max-w-full truncate rounded text-left text-sm font-medium text-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
                 >
                     {contact.name}
                 </button>

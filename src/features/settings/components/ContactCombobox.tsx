@@ -4,9 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
 import { useResource } from "../hooks/useResource";
-import { settingsTheme } from "../theme";
 import type { SettingsContact } from "../types";
 import Spinner from "./Spinner";
 
@@ -62,7 +60,7 @@ export default function ContactCombobox({
                     <ChevronsUpDown aria-hidden="true" className="h-3.5 w-3.5 opacity-50" />
                 </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className={cn(settingsTheme, "w-72 rounded-lg border-0 p-0 ring-1 ring-foreground/10")}>
+            <PopoverContent align="end" className="settings-theme w-72 rounded-lg border-0 p-0 ring-1 ring-foreground/10">
                 <Command shouldFilter={false} label="Contacts">
                     <CommandInput value={search} onValueChange={setSearch} placeholder="Search contacts…" />
                     <CommandList className="max-h-64">

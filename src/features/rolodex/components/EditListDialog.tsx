@@ -34,7 +34,7 @@ export default function EditListDialog({ list, open, onClose, onSave, onCloseAut
                     nameRef.current?.select();
                 }}
                 onCloseAutoFocus={onCloseAutoFocus}
-                className="max-w-sm rounded-2xl border-gray-200 font-inter"
+                className="max-w-sm rounded-2xl border-gray-200"
             >
                 <DialogHeader>
                     <DialogTitle>Edit list</DialogTitle>
