@@ -1,3 +1,10 @@
+export class RequestError extends Error {
+    constructor(message: string, readonly status: number) {
+        super(message);
+        this.name = "RequestError";
+    }
+}
+
 /** Fetch JSON from Hearth, throwing the server's message when a request fails. */
 export async function requestJson<T = unknown>(url: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
     const isForm = body instanceof FormData;
@@ -12,7 +19,7 @@ export async function requestJson<T = unknown>(url: string, method = "GET", body
     const data = await response.json().catch(() => null);
     if (!response.ok) {
         const message = typeof data?.error === "string" && data.error.trim();
-        throw new Error(message || "Something went wrong. Please try again.");
+        throw new RequestError(message || "Something went wrong. Please try again.", response.status);
     }
     if (data === null) throw new Error("Hearth sent an unexpected response. Please try again.");
     return data as T;

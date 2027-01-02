@@ -72,10 +72,12 @@ export function Sheet({ open, onOpenChange, children, side = "right", className 
         }
     }, [open, shouldRender]);
 
-    // Handle escape key
+    // Radix marks the background aria-hidden while a modal owns the interaction.
+    const isBehindModal = () => !!sheetRef.current?.closest('[aria-hidden="true"]');
+
     useEffect(() => {
         const handleEscape = (e: KeyboardEvent) => {
-            if (e.key === "Escape" && open) {
+            if (open && e.key === "Escape" && !e.defaultPrevented && !e.isComposing && !isBehindModal()) {
                 onOpenChange(false);
             }
         };
@@ -87,12 +89,19 @@ export function Sheet({ open, onOpenChange, children, side = "right", className 
     useEffect(() => {
         if (!open || modal || !closeOnClickOutside) return;
 
+        // A backdrop can disappear on pointerdown, retargeting mousedown to the page.
+        let startedInModal = false;
+        const handlePointerDown = () => {
+            startedInModal = isBehindModal();
+        };
         const handleClickOutside = (e: MouseEvent) => {
-            if (sheetRef.current && !sheetRef.current.contains(e.target as Node)) {
+            const sheet = sheetRef.current;
+            if (sheet && !startedInModal && !isBehindModal() && !sheet.contains(e.target as Node)) {
                 onOpenChange(false);
             }
         };
 
+        document.addEventListener("pointerdown", handlePointerDown, true);
         // Delay adding listener to prevent immediate close from the click that opened it
         const timer = setTimeout(() => {
             document.addEventListener("mousedown", handleClickOutside);
@@ -100,6 +109,7 @@ export function Sheet({ open, onOpenChange, children, side = "right", className 
 
         return () => {
             clearTimeout(timer);
+            document.removeEventListener("pointerdown", handlePointerDown, true);
             document.removeEventListener("mousedown", handleClickOutside);
         };
     }, [open, modal, closeOnClickOutside, onOpenChange]);

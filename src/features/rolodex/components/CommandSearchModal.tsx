@@ -1,47 +1,30 @@
 import Image from "next/image";
 import { Search, Loader2, Plus, Check } from "lucide-react";
 import { useRef, useEffect, useMemo, useState } from "react";
-import type { Contact } from "../types";
-
-export interface SemanticSearchResult {
-    id: number;
-    people_id: number;
-    note: string;
-    similarity: number;
-    person: { id: number; name: string; custom_profile_image_url?: string } | null;
-}
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { errorMessage } from "@/lib/request";
+import { useNoteSearch } from "../hooks/useNoteSearch";
+import { indexContacts, searchContacts } from "../search";
+import type { Contact, RolodexList } from "../types";
 
 interface CommandSearchModalProps {
-    commandSearchQuery: string;
-    setCommandSearchQuery: (query: string) => void;
-    commandSearchIndex: number;
-    setCommandSearchIndex: (index: number | ((prev: number) => number)) => void;
-    commandSearchResults: Contact[];
-    semanticSearchResults: SemanticSearchResult[];
-    semanticSearchLoading: boolean;
-    searchResultCount: number;
-    creatingSearchList: boolean;
     contacts: Contact[];
     onSelect: (contactId: number) => void;
-    onCreateListFromResults: (name: string) => Promise<void>;
+    onCreateList: (input: { name: string; people_ids: number[] }) => Promise<RolodexList>;
     onClose: () => void;
 }
 
-export default function CommandSearchModal({
-    commandSearchQuery,
-    setCommandSearchQuery,
-    commandSearchIndex,
-    setCommandSearchIndex,
-    commandSearchResults,
-    semanticSearchResults,
-    semanticSearchLoading,
-    searchResultCount,
-    creatingSearchList,
-    contacts,
-    onSelect,
-    onCreateListFromResults,
-    onClose,
-}: CommandSearchModalProps) {
+export default function CommandSearchModal({ contacts, onSelect, onCreateList, onClose }: CommandSearchModalProps) {
+    const [commandSearchQuery, setCommandSearchQuery] = useState("");
+    const [commandSearchIndex, setCommandSearchIndex] = useState(0);
+    const [creatingSearchList, setCreatingSearchList] = useState(false);
+    const people = useMemo(() => indexContacts(contacts), [contacts]);
+    const { results: commandSearchResults, matchedContactIds } = useMemo(
+        () => searchContacts(people, commandSearchQuery), [people, commandSearchQuery]
+    );
+    const searchResultCount = matchedContactIds.length;
+    const { results: semanticSearchResults, loading: semanticSearchLoading, error } = useNoteSearch(commandSearchQuery);
     const inputRef = useRef<HTMLInputElement>(null);
     const [showListNameInput, setShowListNameInput] = useState(false);
     const [listName, setListName] = useState("");
@@ -71,31 +54,31 @@ export default function CommandSearchModal({
         const name = listName.trim() || defaultListName;
         if (!name || creatingSearchList) return;
 
-        await onCreateListFromResults(name);
+        setCreatingSearchList(true);
+        try {
+            const list = await onCreateList({ name, people_ids: matchedContactIds });
+            toast('Created "' + list.name + '" with ' + searchResultCount + (searchResultCount === 1 ? " contact" : " contacts"));
+            onClose();
+        } catch (error) {
+            toast.error(errorMessage(error));
+        } finally {
+            setCreatingSearchList(false);
+        }
     };
 
     return (
-        <div
-            className="fixed inset-0 z-[9998] bg-black/45"
-            onClick={onClose}
-        >
-            <div
-                role="dialog"
-                aria-modal="true"
-                aria-label="Search contacts"
-                className="fixed left-1/2 top-1/2 z-[9999] flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900"
-                style={{
-                    transform: "translate(-50%, -50%)",
-                    width: "min(560px, calc(100vw - 32px))",
-                    height: "min(460px, calc(100vh - 96px))",
-                }}
-                onClick={(e) => e.stopPropagation()}
+        <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+            <DialogContent
+                aria-describedby={undefined}
+                className="flex h-[min(460px,calc(100dvh-96px))] max-w-[560px] flex-col gap-0 overflow-hidden rounded-2xl border-gray-200 bg-white p-0 shadow-2xl dark:border-gray-700 dark:bg-gray-900"
             >
+                <DialogTitle className="sr-only">Search contacts</DialogTitle>
                 {/* Search Input */}
                 <div className="flex h-14 shrink-0 items-center gap-3 border-b border-gray-200 bg-white px-4 dark:border-gray-700 dark:bg-gray-900">
                     <Search className="h-5 w-5 text-gray-400 flex-shrink-0" />
                     <input
                         ref={inputRef}
+                        aria-label="Search contacts"
                         autoFocus
                         type="text"
                         value={commandSearchQuery}
@@ -114,7 +97,7 @@ export default function CommandSearchModal({
                             } else if (e.key === "ArrowUp") {
                                 e.preventDefault();
                                 setCommandSearchIndex((prev: number) => (prev > 0 ? prev - 1 : 0));
-                            } else if (e.key === "Enter" && resultsLength > 0) {
+                            } else if (e.key === "Enter" && commandSearchIndex < resultsLength) {
                                 e.preventDefault();
                                 if (isSemanticMode) {
                                     onSelect(semanticSearchResults[commandSearchIndex].people_id);
@@ -140,6 +123,7 @@ export default function CommandSearchModal({
 
                         // Semantic search mode
                         if (isSemanticMode) {
+                            if (error) return <p role="alert" className="px-4 py-8 text-center text-red-600">{error}</p>;
                             if (semanticSearchLoading) {
                                 return (
                                     <div className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
@@ -361,7 +345,7 @@ export default function CommandSearchModal({
                         </>
                     )}
                 </div>
-            </div>
-        </div>
+            </DialogContent>
+        </Dialog>
     );
 }

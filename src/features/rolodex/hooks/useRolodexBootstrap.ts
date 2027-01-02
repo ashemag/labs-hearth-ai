@@ -1,262 +1,120 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
 import { loadCurrentUser, type CurrentUser } from "@/features/auth/current-user";
+import { loaders, type Resource } from "../collections";
+import { createClient } from "@/lib/supabase/client";
 import type { Contact, StandaloneCompliment, Todo } from "../types";
+
+const peopleTables = [
+    "people", "people_x_profiles", "people_linkedin_profiles", "people_notes", "people_touchpoints",
+    "people_websites", "people_compliments", "people_contact_info", "people_calendar_events",
+] as const;
+
+// Supersede in-flight reads on refresh. A failed background read must not
+// replace a usable list with an empty state or interrupt work in a panel.
+function useCollection<T>(resource: Resource, load: (signal: AbortSignal) => Promise<T[]>, userId?: string) {
+    const [items, setItems] = useState<T[]>([]);
+    const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+    const pending = useRef<AbortController | null>(null);
+
+    const refresh = useCallback(async () => {
+        pending.current?.abort();
+        const controller = new AbortController();
+        pending.current = controller;
+        try {
+            const data = await load(controller.signal);
+            if (controller.signal.aborted) return;
+            setItems(data);
+            setStatus("ready");
+        } catch {
+            if (controller.signal.aborted) return;
+            setStatus((previous) => previous === "ready" ? previous : "failed");
+            toast.error("Couldn’t load " + resource + ". Please try again.", { id: resource });
+        } finally {
+            if (pending.current === controller) pending.current = null;
+        }
+    }, [load, resource]);
+
+    const commit = useCallback((change: React.SetStateAction<T[]>) => {
+        setItems(change);
+        // A snapshot started before this local save may no longer be current.
+        if (pending.current && !pending.current.signal.aborted) void refresh();
+    }, [refresh]);
+
+    useEffect(() => {
+        if (userId) void refresh();
+        return () => pending.current?.abort();
+    }, [refresh, userId]);
+
+    return { items, setItems: commit, status, refresh };
+}
 
 export function useRolodexBootstrap() {
     const [authLoading, setAuthLoading] = useState(true);
     const [user, setUser] = useState<CurrentUser | null>(null);
-    const authenticated = !!user;
-    const [showUserMenu, setShowUserMenu] = useState(false);
-    const userMenuRef = useRef<HTMLDivElement>(null);
-
-    const [contacts, setContacts] = useState<Contact[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [todos, setTodos] = useState<Todo[]>([]);
-    const [allLocations, setAllLocations] = useState<string[]>([]);
-    const [standaloneCompliments, setStandaloneCompliments] = useState<StandaloneCompliment[]>([]);
-    const realtimeRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const realtimeRefreshOptionsRef = useRef({ locations: false, compliments: false });
 
     useEffect(() => {
         const controller = new AbortController();
         loadCurrentUser(controller.signal)
-            .then(({ user }) => setUser(user))
-            .catch(() => {
-                if (!controller.signal.aborted) setLoading(false);
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setAuthLoading(false);
-            });
+            .then(({ user }) => { if (!controller.signal.aborted) setUser(user); })
+            .catch(() => { /* The page offers retry if loading finishes without a user. */ })
+            .finally(() => { if (!controller.signal.aborted) setAuthLoading(false); });
         return () => controller.abort();
     }, []);
 
-    useEffect(() => {
-        if (!showUserMenu) return;
-        const handleClick = (e: MouseEvent) => {
-            if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
-                setShowUserMenu(false);
-            }
-        };
-        document.addEventListener("mousedown", handleClick);
-        return () => document.removeEventListener("mousedown", handleClick);
-    }, [showUserMenu]);
-
-    const fetchTodos = useCallback(async () => {
-        try {
-            const res = await fetch("/api/rolodex/todos", {
-                credentials: "include",
-            });
-            const data = await res.json();
-            if (data.todos) {
-                setTodos(data.todos);
-            }
-        } catch (error) {
-            console.error("Error fetching todos:", error);
-        }
-    }, []);
-
-    const fetchContacts = useCallback(async () => {
-        try {
-            const res = await fetch("/api/rolodex/contacts", {
-                credentials: "include",
-            });
-            const data = await res.json();
-            if (data.contacts) {
-                setContacts(data.contacts);
-            }
-        } catch (error) {
-            console.error("Error fetching contacts:", error);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    const fetchStandaloneCompliments = useCallback(async () => {
-        try {
-            const res = await fetch("/api/rolodex/compliments", {
-                credentials: "include",
-            });
-            if (res.ok) {
-                const data = await res.json();
-                setStandaloneCompliments(data.compliments || []);
-            }
-        } catch (error) {
-            console.error("Error fetching standalone compliments:", error);
-        }
-    }, []);
-
-    const fetchLocations = useCallback(async () => {
-        try {
-            const res = await fetch("/api/rolodex/locations", {
-                credentials: "include",
-            });
-            if (res.ok) {
-                const data = await res.json();
-                setAllLocations(data.locations || []);
-            }
-        } catch (error) {
-            console.error("Error fetching locations:", error);
-        }
-    }, []);
-
-    const scheduleRealtimeRefresh = useCallback((options?: { locations?: boolean; compliments?: boolean }) => {
-        realtimeRefreshOptionsRef.current = {
-            locations: realtimeRefreshOptionsRef.current.locations || Boolean(options?.locations),
-            compliments: realtimeRefreshOptionsRef.current.compliments || Boolean(options?.compliments),
-        };
-
-        if (realtimeRefreshTimeoutRef.current) {
-            clearTimeout(realtimeRefreshTimeoutRef.current);
-        }
-
-        realtimeRefreshTimeoutRef.current = setTimeout(() => {
-            const refreshOptions = realtimeRefreshOptionsRef.current;
-            realtimeRefreshOptionsRef.current = { locations: false, compliments: false };
-
-            fetchContacts();
-            if (refreshOptions.locations) {
-                fetchLocations();
-            }
-            if (refreshOptions.compliments) {
-                fetchStandaloneCompliments();
-            }
-        }, 250);
-    }, [fetchContacts, fetchLocations, fetchStandaloneCompliments]);
+    const userId = user?.id;
+    const { items: contacts, setItems: setContacts, status, refresh: fetchContacts } = useCollection<Contact>("contacts", loaders.contacts, userId);
+    const { items: todos, setItems: setTodos, refresh: fetchTodos } = useCollection<Todo>("todos", loaders.todos, userId);
+    const { items: allLocations, setItems: setAllLocations, refresh: fetchLocations } = useCollection<string>("locations", loaders.locations, userId);
+    const { items: standaloneCompliments, setItems: setStandaloneCompliments, refresh: fetchCompliments } =
+        useCollection<StandaloneCompliment>("compliments", loaders.compliments, userId);
 
     useEffect(() => {
-        if (authenticated) {
-            fetchContacts();
-            fetchTodos();
-            fetchLocations();
-            fetchStandaloneCompliments();
-        }
-    }, [authenticated, fetchContacts, fetchTodos, fetchLocations, fetchStandaloneCompliments]);
-
-    useEffect(() => {
-        if (!authenticated || !user?.id) return;
-
+        if (!userId) return;
         const supabase = createClient();
+        const channel = supabase.channel("rolodex-changes");
+        const filter = "user_id=eq." + userId;
+        let timer: ReturnType<typeof setTimeout>;
+        const pending = new Set<() => Promise<void>>();
 
-        const peopleChannel = supabase
-            .channel("rolodex-people-changes")
-            .on(
-                "postgres_changes",
-                { event: "*", schema: "public", table: "people", filter: `user_id=eq.${user.id}` },
-                () => {
-                    scheduleRealtimeRefresh({ locations: true });
-                }
-            )
-            .on(
-                "postgres_changes",
-                { event: "*", schema: "public", table: "people_x_profiles", filter: `user_id=eq.${user.id}` },
-                () => {
-                    scheduleRealtimeRefresh({ locations: true });
-                }
-            )
-            .on(
-                "postgres_changes",
-                { event: "*", schema: "public", table: "people_linkedin_profiles", filter: `user_id=eq.${user.id}` },
-                () => {
-                    scheduleRealtimeRefresh({ locations: true });
-                }
-            )
-            .on(
-                "postgres_changes",
-                { event: "*", schema: "public", table: "people_notes", filter: `user_id=eq.${user.id}` },
-                () => {
-                    scheduleRealtimeRefresh();
-                }
-            )
-            .on(
-                "postgres_changes",
-                { event: "*", schema: "public", table: "people_touchpoints", filter: `user_id=eq.${user.id}` },
-                () => {
-                    scheduleRealtimeRefresh();
-                }
-            )
-            .on(
-                "postgres_changes",
-                { event: "*", schema: "public", table: "people_websites", filter: `user_id=eq.${user.id}` },
-                () => {
-                    scheduleRealtimeRefresh();
-                }
-            )
-            .on(
-                "postgres_changes",
-                { event: "*", schema: "public", table: "people_compliments", filter: `user_id=eq.${user.id}` },
-                () => {
-                    scheduleRealtimeRefresh({ compliments: true });
-                }
-            )
-            .on(
-                "postgres_changes",
-                { event: "*", schema: "public", table: "people_contact_info", filter: `user_id=eq.${user.id}` },
-                () => {
-                    scheduleRealtimeRefresh();
-                }
-            )
-            .on(
-                "postgres_changes",
-                { event: "*", schema: "public", table: "people_calendar_events", filter: `user_id=eq.${user.id}` },
-                () => {
-                    scheduleRealtimeRefresh();
-                }
-            )
-            .subscribe((_status, err) => {
-                if (err) console.error("[Realtime] people channel error:", err);
-            });
+        // A single import often touches several tables. Coalesce by resource.
+        function schedule(...refreshes: Array<() => Promise<void>>) {
+            for (const refresh of refreshes) pending.add(refresh);
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                for (const refresh of pending) void refresh();
+                pending.clear();
+            }, 250);
+        }
 
-        const todosChannel = supabase
-            .channel("rolodex-todos-changes")
-            .on(
-                "postgres_changes",
-                { event: "*", schema: "public", table: "rolodex_todos", filter: `user_id=eq.${user.id}` },
-                () => {
-                    fetchTodos();
+        for (const table of peopleTables) {
+            channel.on("postgres_changes", { event: "*", schema: "public", table, filter }, () => {
+                if (table === "people" || table === "people_x_profiles" || table === "people_linkedin_profiles") {
+                    schedule(fetchContacts, fetchLocations);
+                } else if (table === "people_compliments") {
+                    schedule(fetchContacts, fetchCompliments);
+                } else {
+                    schedule(fetchContacts);
                 }
-            )
-            .subscribe((_status, err) => {
-                if (err) console.error("[Realtime] todos channel error:", err);
             });
+        }
+        channel.on("postgres_changes", { event: "*", schema: "public", table: "rolodex_todos", filter },
+            () => schedule(fetchTodos)
+        ).subscribe((state) => {
+            if (state === "CHANNEL_ERROR") console.warn("Rolodex live updates unavailable.");
+        });
 
         return () => {
-            if (realtimeRefreshTimeoutRef.current) {
-                clearTimeout(realtimeRefreshTimeoutRef.current);
-                realtimeRefreshTimeoutRef.current = null;
-            }
-            realtimeRefreshOptionsRef.current = { locations: false, compliments: false };
-            supabase.removeChannel(peopleChannel);
-            supabase.removeChannel(todosChannel);
+            clearTimeout(timer);
+            void supabase.removeChannel(channel);
         };
-    }, [
-        authenticated,
-        user?.id,
-        fetchContacts,
-        fetchTodos,
-        fetchLocations,
-        fetchStandaloneCompliments,
-        scheduleRealtimeRefresh,
-    ]);
+    }, [userId, fetchContacts, fetchLocations, fetchCompliments, fetchTodos]);
 
     return {
-        authLoading,
-        authenticated,
-        user,
-        showUserMenu,
-        setShowUserMenu,
-        userMenuRef,
-        contacts,
-        setContacts,
-        loading,
-        todos,
-        setTodos,
-        allLocations,
-        setAllLocations,
-        standaloneCompliments,
-        setStandaloneCompliments,
-        fetchContacts,
+        authLoading, user, loading: status === "loading", loadFailed: status === "failed",
+        contacts, setContacts, fetchContacts, todos, setTodos,
+        allLocations, setAllLocations, standaloneCompliments, setStandaloneCompliments,
     };
 }

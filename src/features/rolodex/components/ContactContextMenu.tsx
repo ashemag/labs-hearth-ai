@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, CheckCircle2, ChevronRight, Eye, Filter, Loader2, Merge, Plus, ThumbsDown, Trash2, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronRight, Eye, Filter, Loader2, Plus, ThumbsDown, Trash2, X } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -20,11 +20,9 @@ interface ContactContextMenuProps {
     selectedContacts: Set<number>;
     lists: RolodexList[];
     activeList: ActiveList;
-    merging: boolean;
     togglingHiddenFor: number | null;
     onClose: () => void;
     onAddTodo: (contact: Contact) => void;
-    onMerge: () => void;
     onDelete: (contact: Contact) => void;
     onToggleHidden: (contact: Contact) => void;
     onChangeStage: (ids: number[], stageId: number | null) => void;
@@ -65,15 +63,15 @@ function MenuSection({ label, icon, open, onToggle, children }: {
 }
 
 export default function ContactContextMenu({
-    position, contacts, selectedContacts, lists, activeList, merging, togglingHiddenFor,
-    onClose, onAddTodo, onMerge, onDelete, onToggleHidden, onChangeStage, onChangeMembership,
+    position, contacts, selectedContacts, lists, activeList, togglingHiddenFor,
+    onClose, onAddTodo, onDelete, onToggleHidden, onChangeStage, onChangeMembership,
 }: ContactContextMenuProps) {
     const [section, setSection] = useState<"stages" | "lists" | null>(null);
     const ids = Array.from(selectedContacts);
     const contact = ids.length === 1 ? contacts.find((person) => person.id === ids[0]) : undefined;
     const currentList = lists.find((list) => list.id === activeList);
     const members = currentList?.member_ids.filter((id) => selectedContacts.has(id)) ?? [];
-    if (!ids.length || (!contact && ids.length !== 2 && !lists.length)) return null;
+    if (!ids.length || (!contact && !lists.length)) return null;
 
     return (
         <DropdownMenu open modal={false} onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -104,11 +102,6 @@ export default function ContactContextMenu({
                 {contact && (
                     <DropdownMenuItem className={item} onSelect={() => onAddTodo(contact)}>
                         <CheckCircle2 /> Add To Do
-                    </DropdownMenuItem>
-                )}
-                {ids.length === 2 && (
-                    <DropdownMenuItem className={item} disabled={merging} onSelect={onMerge}>
-                        {merging ? <Loader2 className="animate-spin" /> : <Merge />} Merge contacts
                     </DropdownMenuItem>
                 )}
                 {currentList && members.length > 0 && (

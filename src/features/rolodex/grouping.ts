@@ -1,5 +1,4 @@
 import { extractCity, normalizeLocation } from "@/lib/location/normalize";
-import { contactMatchesSearchQuery } from "./search";
 import { notStartedLabel } from "./funnel";
 import type { Contact, RolodexList } from "./types";
 
@@ -48,14 +47,12 @@ export function getVisibleContacts({
     activeList,
     hiddenListIds,
     showHiddenContacts,
-    searchQuery,
 }: {
     contacts: Contact[];
     lists: RolodexList[];
     activeList: ActiveList;
     hiddenListIds: Set<number>;
     showHiddenContacts: boolean;
-    searchQuery: string;
 }) {
     const activeMemberIds = typeof activeList === "number"
         ? new Set(lists.find((list) => list.id === activeList)?.member_ids || [])
@@ -68,8 +65,7 @@ export function getVisibleContacts({
         if (contact.hidden && !showHiddenContacts) return false;
         if (activeList === "curated" && contact.notes.length === 0) return false;
         if (activeMemberIds && !activeMemberIds.has(contact.id)) return false;
-        if (hiddenMemberIds.has(contact.id)) return false;
-        return contactMatchesSearchQuery(contact, searchQuery);
+        return !hiddenMemberIds.has(contact.id);
     });
 }
 

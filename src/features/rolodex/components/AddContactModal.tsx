@@ -1,55 +1,46 @@
-import { useRef, useEffect } from "react";
+import { useState } from "react";
 import { X, Loader2, Plus } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import type { AddPerson } from "../hooks/useContactCreation";
 
 interface AddContactModalProps {
-    addMode: "social" | "name";
-    setAddMode: (mode: "social" | "name") => void;
-    addHandle: string;
-    setAddHandle: (value: string) => void;
-    addName: string;
-    setAddName: (value: string) => void;
-    addLoading: boolean;
-    addError: React.ReactNode;
-    setAddError: (error: string | null) => void;
-    onSubmit: (e: React.FormEvent) => void;
+    addPerson: AddPerson;
     onClose: () => void;
 }
 
-export default function AddContactModal({
-    addMode,
-    setAddMode,
-    addHandle,
-    setAddHandle,
-    addName,
-    setAddName,
-    addLoading,
-    addError,
-    setAddError,
-    onSubmit,
-    onClose,
-}: AddContactModalProps) {
-    const inputRef = useRef<HTMLInputElement>(null);
+export default function AddContactModal({ addPerson, onClose }: AddContactModalProps) {
+    const [addMode, setAddMode] = useState<"social" | "name">("social");
+    const [addHandle, setAddHandle] = useState("");
+    const [addName, setAddName] = useState("");
+    const [addLoading, setAddLoading] = useState(false);
+    const [addError, setAddError] = useState<React.ReactNode>(null);
 
-    useEffect(() => {
-        if (addMode === "social") {
-            inputRef.current?.focus();
-        }
-    }, [addMode]);
+    const handleAddContact = async (e: React.FormEvent) => {
+        e.preventDefault();
+
+        const isSocialMode = addMode === "social";
+        const value = isSocialMode ? addHandle.trim() : addName.trim();
+        if (addLoading || !value) return;
+
+        setAddLoading(true);
+        setAddError(null);
+
+        const result = await addPerson({ kind: isSocialMode ? "profile" : "name", text: value });
+        setAddLoading(false);
+        if (!result.ok) return setAddError(result.error);
+        onClose();
+    };
 
     return (
-        <div
-            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-            onClick={onClose}
-        >
-            <div
-                className="bg-white dark:bg-gray-900 rounded-2xl w-full max-w-md p-6 shadow-2xl"
-                onClick={(e) => e.stopPropagation()}
-            >
+        <Dialog open onOpenChange={(open) => { if (!open && !addLoading) onClose(); }}>
+            <DialogContent aria-describedby={undefined} className="block max-w-md rounded-2xl bg-white shadow-2xl dark:bg-gray-900">
                 <div className="flex items-center justify-between mb-6">
-                    <h2 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
+                    <DialogTitle className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
                         Add Contact
-                    </h2>
+                    </DialogTitle>
                     <button
+                        aria-label="Close Add Contact"
+                        disabled={addLoading}
                         onClick={onClose}
                         className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
                     >
@@ -61,6 +52,7 @@ export default function AddContactModal({
                 <div className="flex gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-lg mb-4">
                     <button
                         type="button"
+                        disabled={addLoading}
                         onClick={() => { setAddMode("social"); setAddError(null); }}
                         className={`flex-1 px-3 py-2 text-sm font-medium rounded-md transition-colors ${addMode === "social"
                             ? "bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm"
@@ -71,6 +63,7 @@ export default function AddContactModal({
                     </button>
                     <button
                         type="button"
+                        disabled={addLoading}
                         onClick={() => { setAddMode("name"); setAddError(null); }}
                         className={`flex-1 px-3 py-2 text-sm font-medium rounded-md transition-colors ${addMode === "name"
                             ? "bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm"
@@ -81,14 +74,14 @@ export default function AddContactModal({
                     </button>
                 </div>
 
-                <form onSubmit={onSubmit}>
+                <form onSubmit={handleAddContact}>
                     {addMode === "social" ? (
                         <div className="mb-4">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                                 X Handle, X URL, or LinkedIn URL
                             </label>
                             <input
-                                ref={inputRef}
+                                autoFocus
                                 type="text"
                                 value={addHandle}
                                 onChange={(e) => setAddHandle(e.target.value)}
@@ -119,7 +112,7 @@ export default function AddContactModal({
                     )}
 
                     {addError && (
-                        <p className="text-sm text-red-500 mb-4">{addError}</p>
+                        <p role="alert" className="text-sm text-red-500 mb-4">{addError}</p>
                     )}
 
                     <button
@@ -140,7 +133,7 @@ export default function AddContactModal({
                         )}
                     </button>
                 </form>
-            </div>
-        </div>
+            </DialogContent>
+        </Dialog>
     );
 }

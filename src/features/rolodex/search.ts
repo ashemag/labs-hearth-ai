@@ -17,7 +17,7 @@ export function normalizeSearchText(value: string | null | undefined) {
         .toLowerCase()
         .normalize("NFKD")
         .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9]+/g, " ")
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
         .trim()
         .replace(/\s+/g, " ");
 }
@@ -79,17 +79,27 @@ export function createContactSearchIndex(contact: Contact): ContactSearchIndex {
     };
 }
 
-export function contactMatchesSearchIndex(index: ContactSearchIndex, query: string) {
-    const normalizedQuery = normalizeSearchText(query);
-    if (!normalizedQuery) return true;
-
-    return (
-        index.text.includes(normalizedQuery) ||
-        index.compactText.includes(normalizedQuery.replace(/\s+/g, ""))
-    );
+export function indexContacts(contacts: Contact[]) {
+    return contacts.map((contact) => ({
+        contact,
+        index: createContactSearchIndex(contact),
+        lastActivityTime: new Date(contact.notes[0]?.created_at || contact.created_at).getTime(),
+    })).sort((a, b) => b.lastActivityTime - a.lastActivityTime);
 }
 
-export function contactMatchesSearchQuery(contact: Contact, query: string) {
-    if (!query.trim()) return true;
-    return contactMatchesSearchIndex(createContactSearchIndex(contact), query);
+/** Only render the top matches, but include every match when saving a list. */
+export function searchContacts(people: ReturnType<typeof indexContacts>, query: string) {
+    const results: Contact[] = [];
+    const matchedContactIds: number[] = [];
+    const text = normalizeSearchText(query);
+    const compact = text.replace(/\s+/g, "");
+
+    if (!query.toLowerCase().startsWith("q:") && (text || !query.trim())) {
+        for (const { contact, index } of people) {
+            if (text && !index.text.includes(text) && !index.compactText.includes(compact)) continue;
+            matchedContactIds.push(contact.id);
+            if (results.length < 8) results.push(contact);
+        }
+    }
+    return { results, matchedContactIds };
 }

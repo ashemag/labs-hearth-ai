@@ -5,6 +5,8 @@ import type { Contact } from "../types";
 
 export type AddPersonResult = { ok: true } | { ok: false; error: React.ReactNode; stop?: boolean };
 
+export type AddPerson = (entry: PersonEntry, listId?: number) => Promise<AddPersonResult>;
+
 export function lookupError(status: number, message: string) {
     if (status !== 428) return message;
     return (
@@ -36,7 +38,7 @@ export function useContactCreation({ contacts, setContacts, fetchContacts, addMe
     };
 
     // Manual creation and Discover surface duplicates. Funnel imports reuse them.
-    const addPerson = async ({ kind, text }: PersonEntry, listId?: number): Promise<AddPersonResult> => {
+    const addPerson: AddPerson = async ({ kind, text }, listId) => {
         if (listId) {
             const username = kind === "profile" ? getXUsername(text) : null;
             const existing = contacts.find((contact) => kind === "name"

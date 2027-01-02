@@ -1,30 +1,57 @@
+import { useEffect, useRef, useState } from "react";
+import { errorMessage, RequestError, requestJson } from "@/lib/request";
+import { lookupError, type AddPerson } from "../hooks/useContactCreation";
 import Image from "next/image";
 import { Compass, X, AtSign, Loader2, Search, ExternalLink, Plus, Check } from "lucide-react";
 import type { Contact, DiscoveryResult } from "../types";
 
 interface DiscoveryPanelProps {
-    discoveryUsername: string;
-    setDiscoveryUsername: (value: string) => void;
-    discoveryLoading: boolean;
-    discoveryResult: DiscoveryResult | null;
-    discoveryError: React.ReactNode;
     contacts: Contact[];
-    onSearch: () => void;
-    onAddFromDiscovery: (username: string) => void;
+    addPerson: AddPerson;
     onClose: () => void;
 }
 
-export default function DiscoveryPanel({
-    discoveryUsername,
-    setDiscoveryUsername,
-    discoveryLoading,
-    discoveryResult,
-    discoveryError,
-    contacts,
-    onSearch,
-    onAddFromDiscovery,
-    onClose,
-}: DiscoveryPanelProps) {
+export default function DiscoveryPanel({ contacts, addPerson, onClose }: DiscoveryPanelProps) {
+    const [discoveryUsername, setDiscoveryUsername] = useState("");
+    const [discoveryLoading, setDiscoveryLoading] = useState(false);
+    const [discoveryResult, setDiscoveryResult] = useState<DiscoveryResult | null>(null);
+    const [discoveryError, setDiscoveryError] = useState<React.ReactNode>(null);
+    const [adding, setAdding] = useState<string | null>(null);
+    const search = useRef<AbortController | null>(null);
+
+    useEffect(() => () => search.current?.abort(), []);
+
+    async function onSearch() {
+        const username = discoveryUsername.trim().replace(/^@/, "");
+        if (!username || search.current) return;
+        const controller = new AbortController();
+        search.current = controller;
+        setDiscoveryLoading(true);
+        setDiscoveryError(null);
+        setDiscoveryResult(null);
+        try {
+            const url = "/api/x/top-interactions?username=" + encodeURIComponent(username);
+            const result = await requestJson<DiscoveryResult>(url, "GET", undefined, controller.signal);
+            if (!controller.signal.aborted) setDiscoveryResult(result);
+        } catch (error) {
+            if (!controller.signal.aborted) {
+                setDiscoveryError(error instanceof RequestError ? lookupError(error.status, error.message) : errorMessage(error));
+            }
+        } finally {
+            search.current = null;
+            if (!controller.signal.aborted) setDiscoveryLoading(false);
+        }
+    }
+
+    async function onAddFromDiscovery(username: string) {
+        if (adding) return;
+        setAdding(username);
+        setDiscoveryError(null);
+        const result = await addPerson({ kind: "profile", text: "@" + username });
+        if (!result.ok) setDiscoveryError(result.error);
+        setAdding(null);
+    }
+
     return (
         <div className="mb-6 bg-gray-50 dark:bg-gray-800/50 rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden">
             <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700">
@@ -161,12 +188,13 @@ export default function DiscoveryPanel({
                                         {/* Add button */}
                                         {!isInRolodex && (
                                             <button
+                                                disabled={!!adding}
                                                 onClick={() => onAddFromDiscovery(interaction.username)}
                                                 aria-label={`Add @${interaction.username} to People`}
                                                 className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-all"
                                                 title="Add to People"
                                             >
-                                                <Plus className="h-3.5 w-3.5" />
+                                                {adding === interaction.username ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
                                             </button>
                                         )}
 
