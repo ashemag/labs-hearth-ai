@@ -194,7 +194,7 @@ function ContactGroups({
                         key={group.key}
                         aria-label={group.label ?? "Everyone, most recent first"}
                         className={cn(
-                            "border-t border-gray-200 py-3",
+                            "border-t border-gray-200 py-2",
                             group.label && "lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8"
                         )}
                     >

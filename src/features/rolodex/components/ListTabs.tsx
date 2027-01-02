@@ -20,6 +20,7 @@ interface ListTabsProps {
     creatingList: boolean;
     handleCreateList: () => Promise<void>;
     onUpdateList: (listId: number, updates: ListUpdates) => Promise<void>;
+    onTogglePin: (list: RolodexList) => void;
     onDeleteList: (listId: number) => Promise<void>;
     hiddenListIds: Set<number>;
     setHiddenListIds: React.Dispatch<React.SetStateAction<Set<number>>>;
@@ -40,6 +41,7 @@ export default function ListTabs({
     creatingList,
     handleCreateList,
     onUpdateList,
+    onTogglePin,
     onDeleteList,
     hiddenListIds,
     setHiddenListIds,
@@ -73,14 +75,6 @@ export default function ListTabs({
         // The menu that opened the dialog may be gone by now.
         event.preventDefault();
         listsTriggerRef.current?.focus();
-    };
-
-    const togglePin = async (list: RolodexList) => {
-        try {
-            await onUpdateList(list.id, { pinned: !list.pinned });
-        } catch {
-            toast.error(`Couldn’t ${list.pinned ? "unpin" : "pin"} “${list.name}”`);
-        }
     };
 
     return (
@@ -117,7 +111,7 @@ export default function ListTabs({
                                     onOpenChange={setTabMenuOpen}
                                     onEdit={() => openDialog("edit", list)}
                                     onDelete={() => openDialog("delete", list)}
-                                    onTogglePin={() => togglePin(list)}
+                                    onTogglePin={() => onTogglePin(list)}
                                     className="h-7 w-7"
                                 />
                             )}
@@ -171,7 +165,7 @@ export default function ListTabs({
                                                 list={list}
                                                 onEdit={() => openDialog("edit", list)}
                                                 onDelete={() => openDialog("delete", list)}
-                                                onTogglePin={() => togglePin(list)}
+                                                onTogglePin={() => onTogglePin(list)}
                                                 isHidden={isHidden}
                                                 onToggleHidden={() => setHiddenListIds((prev) => {
                                                     const next = new Set(prev);

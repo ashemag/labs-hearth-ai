@@ -34,7 +34,7 @@ import { SignOutButton } from "@/features/auth/SignOutButton";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/Sheet";
 import ChatWidget from "@/components/ChatWidget";
 import SketchedHearth from "@/components/hearth/SketchedHearth";
-import type { Contact, ListUpdates, ContextMenuState, DiscoveryResult, Note } from "./types";
+import type { Contact, ListUpdates, RolodexList, ContextMenuState, DiscoveryResult, Note } from "./types";
 import CommandSearchModal from "./components/CommandSearchModal";
 import AddContactModal from "./components/AddContactModal";
 import DiscoveryPanel from "./components/DiscoveryPanel";
@@ -1111,6 +1111,23 @@ export default function RolodexPage() {
                 .map((l) => (l.id === listId ? { ...l, ...updates } : l))
                 .sort((a, b) => a.name.localeCompare(b.name))
         );
+    };
+
+    const handleToggleListPin = async ({ id, name, pinned }: RolodexList) => {
+        const setPinned = (value: boolean) =>
+            setLists((prev) => prev.map((l) => (l.id === id ? { ...l, pinned: value } : l)));
+        // An open list always has a tab, so unpinning one has to leave it or nothing would seem to change.
+        const leavesList = pinned && activeList === id;
+
+        setPinned(!pinned);
+        if (leavesList) setActiveList("curated");
+        try {
+            await handleUpdateList(id, { pinned: !pinned });
+        } catch {
+            setPinned(pinned);
+            if (leavesList) setActiveList((current) => (current === "curated" ? id : current));
+            toast.error(`Couldn’t ${pinned ? "unpin" : "pin"} “${name}”`);
+        }
     };
 
     const handleDeleteList = async (listId: number) => {
@@ -2569,12 +2586,12 @@ export default function RolodexPage() {
             </header>
 
             {/* Main Content */}
-            <div className="mx-auto w-full max-w-5xl px-5 pb-32 pt-10 sm:px-8 sm:pt-16">
+            <div className="mx-auto w-full max-w-5xl px-5 pb-32 pt-2 sm:px-8 sm:pt-4">
                 <h1 className="sr-only">People</h1>
 
                 {!loading && contacts.length > 0 && (
                     <>
-                        <div className="mb-5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                        <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                             <ListTabs
                                 lists={lists}
                                 activeList={activeList}
@@ -2586,6 +2603,7 @@ export default function RolodexPage() {
                                 creatingList={creatingList}
                                 handleCreateList={handleCreateList}
                                 onUpdateList={handleUpdateList}
+                                onTogglePin={handleToggleListPin}
                                 onDeleteList={handleDeleteList}
                                 hiddenListIds={hiddenListIds}
                                 setHiddenListIds={setHiddenListIds}
