@@ -1,15 +1,7 @@
-// app/api/slack/options/route.ts
-// Handles Slack interactive message menu options
-export const runtime = "nodejs";
-
 import { NextResponse } from "next/server";
 
-export async function POST() {
-  console.log("📥 [SLACK OPTIONS] Received options request");
+export const runtime = "nodejs";
 
-  // TODO: Implement message menu options if needed
-  // This endpoint is called when users interact with message menus
-  
+export async function POST() {
   return NextResponse.json({ options: [] });
 }
-

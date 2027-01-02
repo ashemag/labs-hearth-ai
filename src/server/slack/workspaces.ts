@@ -90,24 +90,24 @@ export function buildSlackOAuthUrl(input: { userId: string; origin: string }) {
 export async function listSlackWorkspaces(supabase: ServerSupabaseClient, userId: string) {
     const { data: workspaces, error } = await supabase
         .from("slack_tokens")
-        .select("id, team_id, team_name, scope, created_at, updated_at")
+        .select("id, team_id, team_name, scope, authed_user_id, created_at, updated_at")
         .eq("user_id", userId)
         .order("created_at", { ascending: false });
 
     if (error) {
-        console.error("[SLACK WORKSPACES] Error fetching workspaces:", error);
         serverError("Failed to fetch workspaces");
     }
 
     return (workspaces || []).map((workspace) => {
         const missingScopes = getMissingSlackScopes(workspace.scope);
+        const needsAuthorization = missingScopes.length > 0 || !workspace.authed_user_id?.trim();
         return {
             id: workspace.id,
             team_id: workspace.team_id,
             team_name: workspace.team_name,
             created_at: workspace.created_at,
             updated_at: workspace.updated_at,
-            connection_status: missingScopes.length > 0 ? "needs_reauthorization" : "connected",
+            connection_status: needsAuthorization ? "needs_reauthorization" : "connected",
             missing_scopes: missingScopes,
         };
     });
@@ -129,9 +129,6 @@ export async function disconnectSlackWorkspace(
         .eq("user_id", userId);
 
     if (error) {
-        console.error("[SLACK WORKSPACES] Error disconnecting workspace:", error);
         serverError("Failed to disconnect workspace");
     }
-
-    console.log(`[SLACK WORKSPACES] Disconnected workspace ${teamId} for user ${userId}`);
 }

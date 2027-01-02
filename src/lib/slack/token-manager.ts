@@ -1,193 +1,72 @@
-// lib/slack/token-manager.ts
-// Manages Slack OAuth token refresh with multi-workspace support
+import { createAdminClient } from "@/lib/supabase/admin";
+import { exchangeSlackGrant, tokenFields } from "./oauth";
 
-import { createClient } from "@supabase/supabase-js";
+const refreshBufferMs = 5 * 60_000;
+const refreshes = new Map<string, Promise<string>>();
 
-const SLACK_CLIENT_ID = process.env.SLACK_CLIENT_ID;
-const SLACK_SECRET = process.env.SLACK_SECRET;
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+/** A signed event identifies the workspace. Only the installer can access the linked Hearth account. */
+export async function getSlackMessageOwner(teamId: string, sender: string): Promise<string | null> {
+  if (!sender?.trim()) return null;
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
 
-const supabase = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
-  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-  : null;
-
-interface SlackRefreshResponse {
-  ok: boolean;
-  access_token?: string;
-  expires_in?: number;
-  refresh_token?: string;
-  error?: string;
-}
-
-interface SlackTokenRow {
-  id: number;
-  team_id: string;
-  team_name: string | null;
-  user_id: string;
-  bot_token: string;
-  refresh_token: string | null;
-  expires_at: string;
-  last_refreshed_at: string;
-}
-
-/**
- * Gets a valid Slack bot token for a specific workspace (team_id)
- * Refreshes if expired or expiring soon
- */
-export async function getValidSlackToken(teamId: string): Promise<string> {
-  if (!supabase) {
-    throw new Error("Supabase not configured");
-  }
-
-  try {
-    const { data, error } = await supabase
-      .from("slack_tokens")
-      .select("*")
-      .eq("team_id", teamId)
-      .single();
-
-    if (error) {
-      if (error.code === "PGRST116") {
-        throw new Error(`No token found for workspace ${teamId}`);
-      }
-      throw error;
-    }
-
-    const tokenRow = data as SlackTokenRow;
-
-    // Check if token is expired (with 5 min buffer)
-    const bufferTime = 5 * 60 * 1000;
-    const now = Date.now();
-    const expiresAt = new Date(tokenRow.expires_at).getTime();
-
-    if (now >= (expiresAt - bufferTime)) {
-      console.log(`⏰ [SLACK TOKEN] Token for ${teamId} expired, refreshing...`);
-      
-      if (!tokenRow.refresh_token) {
-        throw new Error(`No refresh token for workspace ${teamId}`);
-      }
-      
-      return await refreshSlackToken(teamId, tokenRow.refresh_token);
-    }
-
-    console.log(`✅ [SLACK TOKEN] Using valid token for workspace ${teamId}`);
-    return tokenRow.bot_token.trim();
-
-  } catch (error) {
-    console.error(`❌ [SLACK TOKEN] Error getting token for ${teamId}:`, error);
-    throw error;
-  }
-}
-
-/**
- * Get the user_id associated with a workspace
- */
-export async function getUserIdForWorkspace(teamId: string): Promise<string | null> {
-  if (!supabase) return null;
-
-  const { data, error } = await supabase
+  const { data, error } = await createAdminClient()
     .from("slack_tokens")
-    .select("user_id")
+    .select("user_id, authed_user_id")
     .eq("team_id", teamId)
-    .single();
-
-  if (error || !data) {
-    console.error(`❌ [SLACK TOKEN] No user found for workspace ${teamId}`);
+    .maybeSingle();
+  if (error) {
+    console.error("[Slack] Workspace lookup failed");
     return null;
   }
-
-  return data.user_id;
+  return data?.authed_user_id === sender ? data.user_id ?? null : null;
 }
 
-/**
- * Refreshes the Slack bot token for a specific workspace
- */
-async function refreshSlackToken(teamId: string, refreshToken: string): Promise<string> {
-  if (!SLACK_CLIENT_ID || !SLACK_SECRET) {
-    throw new Error("Slack OAuth credentials not configured");
-  }
-
-  if (!supabase) {
-    throw new Error("Supabase not configured");
-  }
-
-  console.log(`🔄 [SLACK TOKEN] Refreshing token for workspace ${teamId}...`);
-
-  try {
-    const response = await fetch("https://slack.com/api/oauth.v2.access", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        client_id: SLACK_CLIENT_ID,
-        client_secret: SLACK_SECRET,
-        grant_type: "refresh_token",
-        refresh_token: refreshToken,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Token refresh failed: ${response.statusText}`);
-    }
-
-    const data: SlackRefreshResponse = await response.json();
-
-    if (!data.ok || !data.access_token) {
-      throw new Error(`Token refresh error: ${data.error || 'unknown'}`);
-    }
-
-    // Calculate expiration time
-    const expiresIn = data.expires_in || 43200;
-    const expiresAt = new Date(Date.now() + (expiresIn * 1000)).toISOString();
-    const newRefreshToken = data.refresh_token || refreshToken;
-
-    // Update in database
-    const { error: updateError } = await supabase
-      .from("slack_tokens")
-      .update({
-        bot_token: data.access_token.trim(),
-        refresh_token: newRefreshToken.trim(),
-        expires_at: expiresAt,
-        last_refreshed_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("team_id", teamId);
-
-    if (updateError) {
-      console.error(`❌ [SLACK TOKEN] Failed to update token for ${teamId}:`, updateError);
-      throw updateError;
-    }
-
-    console.log(`✅ [SLACK TOKEN] Token refreshed for ${teamId} (expires in ${expiresIn}s)`);
-    return data.access_token;
-
-  } catch (error) {
-    console.error(`❌ [SLACK TOKEN] Exception refreshing token for ${teamId}:`, error);
-    throw error;
-  }
-}
-
-/**
- * Forces a token refresh for a workspace
- */
-export async function forceRefreshSlackToken(teamId: string): Promise<string> {
-  if (!supabase) {
-    throw new Error("Supabase not configured");
-  }
-
-  const { data } = await supabase
+async function readToken(teamId: string) {
+  const { data, error } = await createAdminClient()
     .from("slack_tokens")
-    .select("refresh_token")
+    .select("bot_token, refresh_token, expires_at, updated_at")
     .eq("team_id", teamId)
-    .single();
-
-  if (!data?.refresh_token) {
-    throw new Error(`No refresh token for workspace ${teamId}`);
-  }
-
-  return await refreshSlackToken(teamId, data.refresh_token);
+    .maybeSingle();
+  if (error || !data?.bot_token?.trim()) throw new Error("Slack token unavailable");
+  return data;
 }
 
+export async function getValidSlackToken(teamId: string): Promise<string> {
+  const pending = refreshes.get(teamId);
+  if (pending) return pending;
 
+  const row = await readToken(teamId);
+  const token = row.bot_token.trim();
+  if (!row.expires_at || Date.parse(row.expires_at) > Date.now() + refreshBufferMs) return token;
+  return forceRefreshSlackToken(teamId, token);
+}
+
+async function rotateToken(teamId: string, expiredToken?: string): Promise<string> {
+  const row = await readToken(teamId);
+  // Another request may already have rotated the rejected token.
+  if (expiredToken && row.bot_token.trim() !== expiredToken) return row.bot_token.trim();
+  if (!row.refresh_token) throw new Error("Slack refresh token unavailable");
+
+  const grant = await exchangeSlackGrant({ grant_type: "refresh_token", refresh_token: row.refresh_token });
+  const fields = tokenFields(grant, row.refresh_token);
+  // Do not overwrite a concurrent reauthorization or recreate a disconnected workspace.
+  const { data, error } = await createAdminClient()
+    .from("slack_tokens")
+    .update(fields)
+    .eq("team_id", teamId)
+    .eq("updated_at", row.updated_at)
+    .select("team_id")
+    .maybeSingle();
+  if (error) throw new Error("Failed to store Slack token");
+  if (!data) return (await readToken(teamId)).bot_token.trim();
+  return fields.bot_token;
+}
+
+/** A rotating refresh token must only be exchanged once across concurrent events. */
+export function forceRefreshSlackToken(teamId: string, expiredToken?: string): Promise<string> {
+  const pending = refreshes.get(teamId);
+  if (pending) return pending;
+  const refresh = rotateToken(teamId, expiredToken).finally(() => refreshes.delete(teamId));
+  refreshes.set(teamId, refresh);
+  return refresh;
+}

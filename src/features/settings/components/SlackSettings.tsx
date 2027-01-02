@@ -14,6 +14,7 @@ import Spinner from "./Spinner";
 function describe(workspace: SlackWorkspace) {
     if (workspace.connection_status === "needs_reauthorization") {
         const { missing_scopes: missing } = workspace;
+        if (!missing.length) return "Reconnect to verify your Slack account.";
         return `Missing ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ` and ${missing.length - 3} more` : ""}`;
     }
     return `Connected ${new Date(workspace.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`;
@@ -53,7 +54,7 @@ export default function SlackSettings() {
                     <AlertTriangle aria-hidden="true" />
                     <AlertTitle>Slack needs your permission again</AlertTitle>
                     <AlertDescription>
-                        Hearth changed the permissions it asks for. Reauthorize the workspace below to keep direct messages and mentions working.
+                        Reauthorize the workspace below so Hearth can verify your Slack account and process your messages and mentions.
                     </AlertDescription>
                 </Alert>
             )}

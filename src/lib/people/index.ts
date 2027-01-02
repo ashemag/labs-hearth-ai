@@ -1,18 +1,4 @@
-// lib/people/index.ts
-// Functions for managing people, notes, compliments, and todos (user-scoped)
-
-import { createClient } from "@supabase/supabase-js";
-
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-const supabase = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
-  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-  : null;
-
-// ============================================================================
-// TYPES
-// ============================================================================
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface Person {
   id: number;
@@ -52,93 +38,49 @@ export interface PersonTodo {
   created_at: string;
 }
 
-// ============================================================================
-// DATABASE OPERATIONS (all user-scoped)
-// ============================================================================
+const personFields = "id, user_id, name, created_at, updated_at";
+const noteFields = "id, user_id, people_id, note, source_type, source_message_ts, source_channel, created_at";
 
-/**
- * Find person by name (exact or partial match) for a specific user
- */
-export async function findPersonByName(userId: string, name: string): Promise<Person | null> {
-  if (!supabase) {
-    throw new Error("Supabase not configured");
-  }
-
-  // First try exact match (case insensitive)
-  const { data: exactMatch, error: exactError } = await supabase
+async function matchingNames(userId: string, searchTerm: string, partial: boolean): Promise<Person[]> {
+  const term = searchTerm.trim().toLowerCase();
+  if (!term) return [];
+  const literal = term.replace(/[\\%_]/g, "\\$&");
+  const { data, error } = await createAdminClient()
     .from("people")
-    .select("*")
+    .select(personFields)
     .eq("user_id", userId)
-    .ilike("name", name)
-    .maybeSingle();
-
-  if (exactError && exactError.code !== "PGRST116") {
-    throw exactError;
-  }
-
-  if (exactMatch) {
-    return exactMatch;
-  }
-
-  // Try partial match
-  const { data: partialMatches, error: partialError } = await supabase
-    .from("people")
-    .select("*")
-    .eq("user_id", userId)
-    .ilike("name", `%${name}%`);
-
-  if (partialError) {
-    throw partialError;
-  }
-
-  if (!partialMatches || partialMatches.length === 0) {
-    return null;
-  }
-
-  // If exactly one match, return it
-  if (partialMatches.length === 1) {
-    console.log(`👤 [PEOPLE] Partial name match: "${name}" -> "${partialMatches[0].name}"`);
-    return partialMatches[0];
-  }
-
-  // Multiple matches - ambiguous
-  console.log(`⚠️ [PEOPLE] Ambiguous name "${name}" - found ${partialMatches.length} matches`);
-  return null;
+    .ilike("name", partial ? `%${literal}%` : literal)
+    .order("name");
+  if (error) throw error;
+  // PostgREST also interprets * as a wildcard. Never attach a note on that basis.
+  return (data || []).filter(({ name }) => (partial ? name.toLowerCase().includes(term) : name.toLowerCase() === term));
 }
 
-/**
- * Find all people matching a partial name (for disambiguation)
- */
-export async function findPeopleByPartialName(userId: string, searchTerm: string): Promise<Person[]> {
-  if (!supabase) {
-    throw new Error("Supabase not configured");
-  }
+export function findPeopleByPartialName(userId: string, name: string) {
+  return matchingNames(userId, name, true);
+}
 
-  const { data, error } = await supabase
-    .from("people")
-    .select("*")
-    .eq("user_id", userId)
-    .ilike("name", `%${searchTerm}%`)
-    .order("name");
+export function findPeopleByExactName(userId: string, name: string) {
+  return matchingNames(userId, name, false);
+}
 
-  if (error) {
-    throw error;
-  }
+export async function findMatchingPeople(userId: string, name: string) {
+  const exact = await findPeopleByExactName(userId, name);
+  return exact.length ? exact : findPeopleByPartialName(userId, name);
+}
 
-  return data || [];
+export async function findPersonByName(userId: string, name: string): Promise<Person | null> {
+  const matches = await findMatchingPeople(userId, name);
+  return matches.length === 1 ? matches[0] : null;
 }
 
 /**
  * Get all people for a user
  */
 export async function getAllPeople(userId: string): Promise<Person[]> {
-  if (!supabase) {
-    throw new Error("Supabase not configured");
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await createAdminClient()
     .from("people")
-    .select("*")
+    .select(personFields)
     .eq("user_id", userId)
     .order("name", { ascending: true });
 
@@ -153,14 +95,10 @@ export async function getAllPeople(userId: string): Promise<Person[]> {
  * Create a new person
  */
 export async function createPerson(userId: string, name: string): Promise<Person> {
-  if (!supabase) {
-    throw new Error("Supabase not configured");
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await createAdminClient()
     .from("people")
     .insert({ user_id: userId, name })
-    .select()
+    .select(personFields)
     .single();
 
   if (error) {
@@ -181,13 +119,9 @@ export async function addPersonNote(
     sourceType?: string;
     sourceMessageTs?: string;
     sourceChannel?: string;
-  }
+  },
 ): Promise<PersonNote> {
-  if (!supabase) {
-    throw new Error("Supabase not configured");
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await createAdminClient()
     .from("people_notes")
     .insert({
       user_id: userId,
@@ -197,7 +131,7 @@ export async function addPersonNote(
       source_message_ts: options?.sourceMessageTs || null,
       source_channel: options?.sourceChannel || null,
     })
-    .select()
+    .select(noteFields)
     .single();
 
   if (error) {
@@ -214,13 +148,9 @@ export async function addPersonCompliment(
   userId: string,
   peopleId: number,
   compliment: string,
-  context?: string
+  context?: string,
 ): Promise<PersonCompliment> {
-  if (!supabase) {
-    throw new Error("Supabase not configured");
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await createAdminClient()
     .from("people_compliments")
     .insert({
       user_id: userId,
@@ -245,13 +175,9 @@ export async function addPersonTodo(
   userId: string,
   peopleId: number,
   task: string,
-  dueDate?: string
+  dueDate?: string,
 ): Promise<PersonTodo> {
-  if (!supabase) {
-    throw new Error("Supabase not configured");
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await createAdminClient()
     .from("rolodex_todos")
     .insert({
       user_id: userId,
@@ -273,13 +199,9 @@ export async function addPersonTodo(
  * Get all notes for a person
  */
 export async function getPersonNotes(userId: string, peopleId: number): Promise<PersonNote[]> {
-  if (!supabase) {
-    throw new Error("Supabase not configured");
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await createAdminClient()
     .from("people_notes")
-    .select("*")
+    .select(noteFields)
     .eq("user_id", userId)
     .eq("people_id", peopleId)
     .order("created_at", { ascending: false });
@@ -290,5 +212,3 @@ export async function getPersonNotes(userId: string, peopleId: number): Promise<
 
   return data || [];
 }
-
-

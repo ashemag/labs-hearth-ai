@@ -14,6 +14,7 @@ function SlackErrorContent() {
     access_denied: "You cancelled the authorization.",
     missing_code: "Authorization code was missing.",
     api_error: "There was an error communicating with Slack.",
+    workspace_linked: "This workspace is already connected to another Hearth account. Disconnect it there first.",
     storage_failed: "Failed to save your connection.",
     storage_exception: "An unexpected error occurred while saving.",
     exception: "An unexpected error occurred.",
