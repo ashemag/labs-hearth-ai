@@ -10,6 +10,7 @@ import {
     createRolodexList,
     deleteRolodexList,
     listRolodexLists,
+    parseListStages,
     uniquePositiveIds,
     updateRolodexList,
 } from "@/server/rolodex/lists";
@@ -25,9 +26,11 @@ export const POST = withUser(async (req, { supabase, user }) => {
     const body = await readJsonObject(req);
     const name = requiredString(body.name, "Name");
     const color = optionalNullableString(body.color) || undefined;
+    const emoji = optionalNullableString(body.emoji);
     const peopleIds = uniquePositiveIds(body.people_ids);
+    const stages = parseListStages(body.stages);
 
-    const list = await createRolodexList(supabase, user.id, { name, color, peopleIds });
+    const list = await createRolodexList(supabase, user.id, { name, color, emoji, peopleIds, stages });
     return NextResponse.json({ list });
 });
 
@@ -39,8 +42,9 @@ export const PATCH = withUser(async (req, { supabase, user }) => {
     const color = optionalNullableString(body.color) || undefined;
     const emoji = optionalNullableString(body.emoji);
     const pinned = typeof body.pinned === "boolean" ? body.pinned : undefined;
+    const stages = parseListStages(body.stages);
 
-    const list = await updateRolodexList(supabase, user.id, { id, pinned, name, color, emoji });
+    const list = await updateRolodexList(supabase, user.id, { id, pinned, name, color, emoji, stages });
     return NextResponse.json({ list });
 });
 

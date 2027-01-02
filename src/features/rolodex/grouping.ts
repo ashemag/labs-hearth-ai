@@ -1,5 +1,6 @@
 import { extractCity, normalizeLocation } from "@/lib/location/normalize";
 import { contactMatchesSearchQuery } from "./search";
+import { notStartedLabel } from "./funnel";
 import type { Contact, RolodexList } from "./types";
 
 export type ActiveList = number | "all" | "curated";
@@ -135,14 +136,29 @@ function groupByName(contacts: Contact[]): ContactGroup[] {
     return [...letters.values()];
 }
 
+/** A funnel's people by stage, with those who have not started first. */
+export function groupByStage(contacts: Contact[], funnel: RolodexList): ContactGroup[] {
+    return [{ id: null, name: notStartedLabel }, ...funnel.stages]
+        .map((stage) => ({
+            key: `stage-${funnel.id}-${stage.id ?? "none"}`,
+            label: stage.name,
+            contacts: contacts.filter((contact) => (funnel.member_stages[contact.id] ?? null) === stage.id),
+        }))
+        .filter((group) => group.contacts.length > 0);
+}
+
+export function sortByActivity(contacts: Contact[]) {
+    const activity = new Map(contacts.map((contact) => [contact.id, getLastActivity(contact)]));
+    return [...contacts].sort((a, b) => activity.get(b.id)! - activity.get(a.id)!);
+}
+
 export function groupContacts(
     contacts: Contact[],
     mode: GroupMode,
     lists: RolodexList[],
     activeList: ActiveList
 ): ContactGroup[] {
-    const activity = new Map(contacts.map((contact) => [contact.id, getLastActivity(contact)]));
-    const sorted = [...contacts].sort((a, b) => activity.get(b.id)! - activity.get(a.id)!);
+    const sorted = sortByActivity(contacts);
     const groups = mode === "list" ? groupByList(sorted, lists, activeList)
         : mode === "place" ? groupByPlace(sorted)
             : mode === "name" ? groupByName(sorted)

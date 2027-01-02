@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ChevronDown, Compass, EyeOff, Loader2, Plus } from "lucide-react";
+import { ChevronDown, Compass, EyeOff, Filter, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,7 @@ interface ListTabsProps {
     setNewListName: (name: string) => void;
     creatingList: boolean;
     handleCreateList: () => Promise<void>;
+    onCreateFunnel: (funnel: ListUpdates) => Promise<void>;
     onUpdateList: (listId: number, updates: ListUpdates) => Promise<void>;
     onTogglePin: (list: RolodexList) => void;
     onDeleteList: (listId: number) => Promise<void>;
@@ -40,6 +41,7 @@ export default function ListTabs({
     setNewListName,
     creatingList,
     handleCreateList,
+    onCreateFunnel,
     onUpdateList,
     onTogglePin,
     onDeleteList,
@@ -51,6 +53,7 @@ export default function ListTabs({
     const [tabMenuOpen, setTabMenuOpen] = useState(false);
     // The list stays set while a dialog closes, so its text doesn't vanish mid-fade.
     const [dialog, setDialog] = useState<{ kind: "edit" | "delete"; list: RolodexList; open: boolean } | null>(null);
+    const [creatingFunnel, setCreatingFunnel] = useState(false);
     const listsTriggerRef = useRef<HTMLButtonElement>(null);
     // An unpinned list gets a tab while it is open, so it's clear what the page is showing.
     const tabs: { id: ActiveList; label: string; list?: RolodexList }[] = [
@@ -217,6 +220,17 @@ export default function ListTabs({
                         type="button"
                         onClick={() => {
                             setMenuOpen(false);
+                            setCreatingFunnel(true);
+                        }}
+                        className={menuRow}
+                    >
+                        <Filter className="h-4 w-4 text-gray-500" />
+                        New funnel
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setMenuOpen(false);
                             onDiscover();
                         }}
                         className={menuRow}
@@ -227,6 +241,12 @@ export default function ListTabs({
                 </PopoverContent>
             </Popover>
 
+            <EditListDialog
+                open={creatingFunnel}
+                onClose={() => setCreatingFunnel(false)}
+                onSave={onCreateFunnel}
+                onCloseAutoFocus={focusListsTrigger}
+            />
             {dialog?.kind === "edit" && (
                 <EditListDialog
                     list={dialog.list}
