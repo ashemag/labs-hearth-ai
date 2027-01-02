@@ -1,3 +1,4 @@
+import { getOwnedContact } from "./contacts/read";
 import { serverError, type ServerSupabaseClient } from "@/server/api/route";
 
 export async function addWebsite(
@@ -5,6 +6,7 @@ export async function addWebsite(
     userId: string,
     input: { peopleId: number; url: string }
 ) {
+    await getOwnedContact(supabase, userId, input.peopleId);
     const { data, error } = await supabase
         .from("people_websites")
         .insert({
@@ -16,7 +18,6 @@ export async function addWebsite(
         .single();
 
     if (error) {
-        console.error("Error adding website:", error);
         serverError("Failed to add website");
     }
 
@@ -35,7 +36,6 @@ export async function deleteWebsite(
         .eq("user_id", userId);
 
     if (error) {
-        console.error("Error deleting website:", error);
         serverError("Failed to delete website");
     }
 }

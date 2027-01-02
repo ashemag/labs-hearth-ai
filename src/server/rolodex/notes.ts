@@ -1,4 +1,5 @@
-import { generateEmbedding, generateEmbeddings, formatEmbeddingForSupabase } from "@/lib/embeddings";
+import { getOwnedContact } from "./contacts/read";
+import { optionalNoteEmbedding, generateEmbedding, generateEmbeddings, formatEmbeddingForSupabase } from "@/lib/embeddings";
 import { badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
 
 function extractMentionIds(noteText: string): number[] {
@@ -24,29 +25,27 @@ async function saveMentions(
 ) {
     if (mentionedPeopleIds.length === 0) return;
 
-    const mentionRecords = mentionedPeopleIds.map((peopleId) => ({
+    const { data: owned, error: lookupError } = await supabase
+        .from("people")
+        .select("id")
+        .eq("user_id", userId)
+        .in("id", mentionedPeopleIds);
+    if (lookupError) {
+        console.error("Could not verify note mentions");
+        return;
+    }
+    if (!owned?.length) return;
+    const mentionRecords = owned.map(({ id }) => ({
         user_id: userId,
         note_id: noteId,
-        mentioned_people_id: peopleId,
+        mentioned_people_id: id,
     }));
 
     const { error } = await supabase
         .from("people_note_mentions")
         .insert(mentionRecords);
 
-    if (error) {
-        console.error("Error saving mentions:", error);
-    }
-}
-
-async function embeddingForNote(note: string, logLabel: string) {
-    try {
-        const embeddingVector = await generateEmbedding(note);
-        return formatEmbeddingForSupabase(embeddingVector);
-    } catch (error) {
-        console.error(logLabel, error);
-        return null;
-    }
+    if (error) console.error("Failed to record note mentions");
 }
 
 export async function createNote(
@@ -54,6 +53,7 @@ export async function createNote(
     userId: string,
     input: { peopleId: number; note: string; calendarEventId?: number }
 ) {
+    await getOwnedContact(supabase, userId, input.peopleId);
     if (input.calendarEventId) {
         const { data: calendarEvent, error: calendarEventError } = await supabase
             .from("people_calendar_events")
@@ -64,7 +64,6 @@ export async function createNote(
             .single();
 
         if (calendarEventError || !calendarEvent) {
-            console.error("Invalid calendar event attachment:", calendarEventError);
             badRequest("Calendar event not found for this contact");
         }
     }
@@ -82,17 +81,11 @@ export async function createNote(
         .single();
 
     if (error) {
-        console.error("Error adding note:", error);
         serverError("Failed to save note");
     }
 
-    const mentionIds = extractMentionIds(input.note);
-    if (mentionIds.length > 0) {
-        await saveMentions(supabase, userId, data.id, mentionIds);
-        console.log(`Saved ${mentionIds.length} mention(s) for note ${data.id}`);
-    }
+    await saveMentions(supabase, userId, data.id, extractMentionIds(input.note));
 
-    console.log(`Note ${data.id} created`);
     return data;
 }
 
@@ -102,7 +95,7 @@ export async function updateNoteEmbedding(
     noteId: number,
     note: string
 ) {
-    const embedding = await embeddingForNote(note, "Error generating note embedding:");
+    const embedding = await optionalNoteEmbedding(note);
 
     if (!embedding) {
         return;
@@ -115,9 +108,7 @@ export async function updateNoteEmbedding(
         .eq("user_id", userId)
         .eq("note", note);
 
-    if (error) {
-        console.error("Error updating note embedding:", error);
-    }
+    if (error) console.error("Failed to update note embedding");
 }
 
 export async function updateNote(
@@ -149,7 +140,6 @@ export async function updateNote(
         .single();
 
     if (error) {
-        console.error("Error updating note:", error);
         serverError("Failed to update note");
     }
 
@@ -160,11 +150,7 @@ export async function updateNote(
             .eq("note_id", input.noteId)
             .eq("user_id", userId);
 
-        const mentionIds = extractMentionIds(updateData.note);
-        if (mentionIds.length > 0) {
-            await saveMentions(supabase, userId, input.noteId, mentionIds);
-            console.log(`Updated ${mentionIds.length} mention(s) for note ${input.noteId}`);
-        }
+        await saveMentions(supabase, userId, input.noteId, extractMentionIds(updateData.note));
     }
 
     return data;
@@ -182,7 +168,6 @@ export async function deleteNote(
         .eq("user_id", userId);
 
     if (error) {
-        console.error("Error deleting note:", error);
         serverError("Failed to delete note");
     }
 }
@@ -201,7 +186,6 @@ export async function searchNotes(
     });
 
     if (error) {
-        console.error("Error searching notes:", error);
         serverError("Failed to search notes");
     }
 
@@ -210,11 +194,13 @@ export async function searchNotes(
     }
 
     const peopleIds = [...new Set(results.map((result: { people_id: number }) => result.people_id))];
-    const { data: people } = await supabase
+    const { data: people, error: peopleError } = await supabase
         .from("people")
         .select("id, name, custom_profile_image_url")
+        .eq("user_id", userId)
         .in("id", peopleIds);
 
+    if (peopleError) serverError("Failed to load contacts for note search");
     const peopleMap = new Map(people?.map((person) => [person.id, person]) || []);
 
     return results.map((result: {
@@ -244,7 +230,6 @@ export async function backfillNoteEmbeddings(
         .limit(batchSize);
 
     if (fetchError) {
-        console.error("Error fetching notes:", fetchError);
         serverError("Failed to fetch notes");
     }
 
@@ -256,12 +241,14 @@ export async function backfillNoteEmbeddings(
         };
     }
 
-    const embeddings = await generateEmbeddings(notes.map((note) => note.note));
+    // Preserve positional correspondence if a legacy note has no text.
+    const valid = notes.filter((note) => note.note?.trim());
+    const embeddings = await generateEmbeddings(valid.map((note) => note.note));
     let successCount = 0;
-    let errorCount = 0;
+    let errorCount = notes.length - valid.length;
 
-    for (let i = 0; i < notes.length; i++) {
-        const note = notes[i];
+    for (let i = 0; i < valid.length; i++) {
+        const note = valid[i];
         const embedding = embeddings[i];
 
         if (!embedding) {
@@ -273,10 +260,10 @@ export async function backfillNoteEmbeddings(
             .from("people_notes")
             .update({ embedding: formatEmbeddingForSupabase(embedding) })
             .eq("id", note.id)
-            .eq("user_id", userId);
+            .eq("user_id", userId)
+            .eq("note", note.note);
 
         if (error) {
-            console.error(`Error updating note ${note.id}:`, error);
             errorCount++;
         } else {
             successCount++;
@@ -289,7 +276,6 @@ export async function backfillNoteEmbeddings(
         .eq("user_id", userId)
         .is("embedding", null);
 
-    console.log(`Backfilled ${successCount} note embeddings (${errorCount} errors, ${remainingCount} remaining)`);
 
     return {
         message: `Processed ${successCount} notes`,

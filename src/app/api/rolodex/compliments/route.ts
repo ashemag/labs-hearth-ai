@@ -1,9 +1,9 @@
+import { requiredRolodexId } from "@/server/rolodex/validation";
 import { NextResponse } from "next/server";
 import {
     optionalNullableString,
     optionalString,
     readJsonObject,
-    requiredNumber,
     withUser,
 } from "@/server/api/route";
 import {
@@ -31,7 +31,7 @@ export const POST = withUser(async (req, { supabase, user }) => {
 
     if (contentType.includes("multipart/form-data")) {
         const formData = await req.formData();
-        peopleId = formData.get("people_id") ? Number(formData.get("people_id")) : null;
+        peopleId = formData.get("people_id") ? requiredRolodexId(formData.get("people_id"), "people_id") : null;
         compliment = (formData.get("compliment") as string) || null;
         context = (formData.get("context") as string) || null;
         receivedAt = (formData.get("received_at") as string) || null;
@@ -40,7 +40,7 @@ export const POST = withUser(async (req, { supabase, user }) => {
         imageFile = image instanceof File ? image : null;
     } else {
         const body = await readJsonObject(req);
-        peopleId = body.people_id ? Number(body.people_id) : null;
+        peopleId = body.people_id == null ? null : requiredRolodexId(body.people_id, "people_id");
         compliment = optionalNullableString(body.compliment) || null;
         context = optionalNullableString(body.context) || null;
         receivedAt = optionalNullableString(body.received_at) || null;
@@ -61,7 +61,7 @@ export const POST = withUser(async (req, { supabase, user }) => {
 // PATCH - Update an existing compliment
 export const PATCH = withUser(async (req, { supabase, user }) => {
     const body = await readJsonObject(req);
-    const complimentId = requiredNumber(body.compliment_id, "compliment_id");
+    const complimentId = requiredRolodexId(body.compliment_id, "compliment_id");
     const compliment = optionalString(body.compliment);
     const context = optionalNullableString(body.context);
     const receivedAt = optionalNullableString(body.received_at);
@@ -80,7 +80,7 @@ export const PATCH = withUser(async (req, { supabase, user }) => {
 // DELETE - Remove a compliment
 export const DELETE = withUser(async (req, { supabase, user }) => {
     const { searchParams } = new URL(req.url);
-    const complimentId = requiredNumber(searchParams.get("id"), "Compliment ID");
+    const complimentId = requiredRolodexId(searchParams.get("id"), "Compliment ID");
 
     await deleteCompliment(supabase, user.id, complimentId);
     return NextResponse.json({ success: true });

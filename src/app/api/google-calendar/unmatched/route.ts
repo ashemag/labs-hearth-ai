@@ -1,10 +1,11 @@
+import { listUnmatchedAttendees } from "@/server/google-calendar/attendees";
+import { requiredRolodexId } from "@/server/rolodex/validation";
 import { NextResponse } from "next/server";
-import { readJsonObject, requiredNumber, requiredString, withUser } from "@/server/api/route";
+import { readJsonObject, requiredString, withUser } from "@/server/api/route";
 import {
     createContactForAttendee,
     linkAttendeeToContact,
-    listUnmatchedAttendees,
-} from "@/server/google-calendar/accounts";
+} from "@/server/google-calendar/linking";
 
 // GET - Get unmatched calendar attendees
 export const GET = withUser(async (_req, { supabase, user }) => {
@@ -16,7 +17,7 @@ export const GET = withUser(async (_req, { supabase, user }) => {
 export const PATCH = withUser(async (req, { supabase, user }) => {
     const body = await readJsonObject(req);
     const attendeeEmail = requiredString(body.attendee_email, "attendee_email");
-    const peopleId = requiredNumber(body.people_id, "people_id");
+    const peopleId = requiredRolodexId(body.people_id, "people_id");
 
     const linkedCount = await linkAttendeeToContact(supabase, user.id, { attendeeEmail, peopleId });
     return NextResponse.json({ success: true, linkedCount });

@@ -1,4 +1,15 @@
-import { serverError, type ServerSupabaseClient } from "@/server/api/route";
+import { getOwnedContact } from "./contacts/read";
+import { badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
+
+/** Omission leaves a date unchanged. An explicit null clears it. */
+export function parseDueDate(value: unknown) {
+    if (value === undefined || value === null) return value;
+    if (value === "") return null;
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) badRequest("Invalid due date");
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) badRequest("Invalid due date");
+    return value;
+}
 
 const todoSelect = `
     id,
@@ -51,7 +62,6 @@ export async function listTodos(supabase: ServerSupabaseClient, userId: string) 
         .order("created_at", { ascending: false });
 
     if (error) {
-        console.error("Error fetching todos:", error);
         serverError("Failed to fetch todos");
     }
 
@@ -61,8 +71,9 @@ export async function listTodos(supabase: ServerSupabaseClient, userId: string) 
 export async function createTodo(
     supabase: ServerSupabaseClient,
     userId: string,
-    input: { peopleId: number; task: string; dueDate?: string }
+    input: { peopleId: number; task: string; dueDate?: string | null }
 ) {
+    await getOwnedContact(supabase, userId, input.peopleId);
     const { data, error } = await supabase
         .from("rolodex_todos")
         .insert({
@@ -75,7 +86,6 @@ export async function createTodo(
         .single();
 
     if (error) {
-        console.error("Error creating todo:", error);
         serverError("Failed to create todo");
     }
 
@@ -110,7 +120,6 @@ export async function updateTodo(
         .single();
 
     if (error) {
-        console.error("Error updating todo:", error);
         serverError("Failed to update todo");
     }
 
@@ -125,7 +134,6 @@ export async function deleteTodo(supabase: ServerSupabaseClient, userId: string,
         .eq("user_id", userId);
 
     if (error) {
-        console.error("Error deleting todo:", error);
         serverError("Failed to delete todo");
     }
 }

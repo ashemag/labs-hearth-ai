@@ -150,7 +150,6 @@ export const GET = withUser(async (req, { supabase, user }) => {
             ));
         }
 
-        console.log(`✓ Google Calendar connected for ${userInfo.email}; finishing setup in background`);
         return NextResponse.redirect(`${settingsUrl}&success=connected&sync=background`);
 
     } catch (err) {

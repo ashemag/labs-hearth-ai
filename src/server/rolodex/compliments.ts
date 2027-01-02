@@ -1,30 +1,19 @@
+import { randomUUID } from "node:crypto";
+import { contactImageFormat, MAX_IMAGE_BYTES } from "@/lib/profile-image-import";
+import { getOwnedContact } from "./contacts/read";
 import { buildPrivateMediaUrl, extractStoragePath } from "@/lib/storage-urls";
 import { badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
-
-const allowedImageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-
-function imageExtension(type: string) {
-    if (type === "image/png") return "png";
-    if (type === "image/webp") return "webp";
-    if (type === "image/gif") return "gif";
-    return "jpg";
-}
 
 async function uploadComplimentImage(
     supabase: ServerSupabaseClient,
     userId: string,
     imageFile: File
 ) {
-    if (!allowedImageTypes.includes(imageFile.type)) {
-        badRequest("Invalid image type");
-    }
-
-    if (imageFile.size > 5 * 1024 * 1024) {
-        badRequest("Image must be under 5MB");
-    }
-
+    if (imageFile.size > MAX_IMAGE_BYTES) badRequest("Image must be under 5MB");
     const buffer = Buffer.from(await imageFile.arrayBuffer());
-    const filename = `${userId}/compliments/${Date.now()}.${imageExtension(imageFile.type)}`;
+    const format = contactImageFormat(buffer);
+    if (!format || format.type !== imageFile.type) badRequest("Invalid image type");
+    const filename = [userId, "compliments", randomUUID() + "." + format.extension].join("/");
     const { error } = await supabase.storage
         .from("contact-images")
         .upload(filename, buffer, {
@@ -33,7 +22,6 @@ async function uploadComplimentImage(
         });
 
     if (error) {
-        console.error("Error uploading compliment image:", error);
         serverError("Failed to upload image");
     }
 
@@ -49,7 +37,6 @@ export async function listStandaloneCompliments(supabase: ServerSupabaseClient, 
         .order("created_at", { ascending: false });
 
     if (error) {
-        console.error("Error fetching standalone compliments:", error);
         serverError("Failed to fetch compliments");
     }
 
@@ -68,6 +55,7 @@ export async function createCompliment(
         imageFile?: File | null;
     }
 ) {
+    if (input.peopleId !== null) await getOwnedContact(supabase, userId, input.peopleId);
     if (!input.compliment?.trim() && !input.imageFile) {
         badRequest("A compliment or screenshot is required");
     }
@@ -91,7 +79,6 @@ export async function createCompliment(
         .single();
 
     if (error) {
-        console.error("Error adding compliment:", error);
         serverError("Failed to add compliment");
     }
 
@@ -146,7 +133,6 @@ export async function updateCompliment(
         .single();
 
     if (error) {
-        console.error("Error updating compliment:", error);
         serverError("Failed to update compliment");
     }
 
@@ -172,14 +158,13 @@ export async function deleteCompliment(
         .eq("user_id", userId);
 
     if (error) {
-        console.error("Error deleting compliment:", error);
         serverError("Failed to delete compliment");
     }
 
     if (existing?.image_url) {
         try {
             const storagePath = extractStoragePath(existing.image_url, "contact-images");
-            if (storagePath) {
+            if (storagePath?.startsWith(userId + "/compliments/")) {
                 await supabase.storage.from("contact-images").remove([storagePath]);
             }
         } catch {

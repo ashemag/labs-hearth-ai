@@ -1,3 +1,4 @@
+import { getOwnedContact } from "./contacts/read";
 import { ApiError, serverError, type ServerSupabaseClient } from "@/server/api/route";
 
 export type ContactInfoType = "phone" | "email";
@@ -38,6 +39,7 @@ export async function addContactInfo(
     userId: string,
     input: { peopleId: number; type: ContactInfoType; value: string }
 ) {
+    await getOwnedContact(supabase, userId, input.peopleId);
     const { data, error } = await supabase
         .from("people_contact_info")
         .insert({

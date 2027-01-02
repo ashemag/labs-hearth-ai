@@ -6,6 +6,7 @@ const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET!;
 
 export interface GoogleOAuthTokenRecord {
     id: number;
+    user_id: string;
     access_token_encrypted: string;
     refresh_token_encrypted: string;
     token_expiry: string;
@@ -48,7 +49,9 @@ export async function refreshGoogleAccessToken(
             token_expiry: newExpiry.toISOString(),
             updated_at: new Date().toISOString(),
         })
-        .eq("id", oauthRecord.id);
+        .eq("id", oauthRecord.id)
+        .eq("user_id", oauthRecord.user_id)
+        .throwOnError();
 
     return tokens.access_token;
 }

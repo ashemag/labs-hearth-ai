@@ -1,17 +1,18 @@
+import { emailKey as normalizeEmail } from "./attendees";
 import { ApiError, badRequest, type ServerSupabaseClient } from "@/server/api/route";
 import { refreshGoogleAccessToken, type GoogleOAuthTokenRecord } from "@/server/google-calendar/tokens";
 
 interface GoogleOAuthRecord extends GoogleOAuthTokenRecord {
-    user_id: string;
     google_email: string;
     sync_cursor: string | null;
 }
 
 interface CalendarEvent {
     id: string;
+    status?: string;
     summary?: string;
     description?: string;
-    start: { dateTime?: string; date?: string };
+    start?: { dateTime?: string; date?: string };
     end?: { dateTime?: string; date?: string };
     location?: string;
     organizer?: { email: string; self?: boolean };
@@ -23,13 +24,11 @@ interface CalendarEvent {
     }>;
 }
 
-export function normalizeEmail(email: string): string {
-    return email.toLowerCase().trim();
-}
+export { normalizeEmail };
 
 function requiredAccountId(value: unknown) {
-    const accountId = typeof value === "number" ? value : Number(value);
-    if (!Number.isFinite(accountId) || accountId <= 0) {
+    const accountId = typeof value === "string" ? Number(value) : value;
+    if (typeof accountId !== "number" || !Number.isSafeInteger(accountId) || accountId <= 0) {
         badRequest("Account ID required");
     }
 
@@ -77,6 +76,7 @@ async function listCalendarEvents(
         calendarParams.set("syncToken", oauthRecord.sync_cursor);
         calendarParams.delete("timeMin");
         calendarParams.delete("timeMax");
+        calendarParams.delete("orderBy");
     }
 
     let events: CalendarEvent[] = [];
@@ -84,7 +84,8 @@ async function listCalendarEvents(
     let newSyncToken: string | undefined;
 
     do {
-        const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events?${calendarParams.toString()}${nextPageToken ? `&pageToken=${nextPageToken}` : ""}`;
+        if (nextPageToken) calendarParams.set("pageToken", nextPageToken);
+        const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events?${calendarParams}`;
 
         const response = await fetch(url, {
             headers: { Authorization: `Bearer ${accessToken}` },
@@ -92,11 +93,13 @@ async function listCalendarEvents(
 
         if (!response.ok) {
             if (response.status === 410 && oauthRecord.sync_cursor) {
-                console.log("Sync token expired, doing full sync");
                 await supabase
                     .from("user_google_oauth")
                     .update({ sync_cursor: null })
-                    .eq("id", oauthRecord.id);
+                    .eq("id", oauthRecord.id)
+                    .eq("user_id", oauthRecord.user_id)
+                    .eq("sync_cursor", oauthRecord.sync_cursor)
+                    .throwOnError();
 
                 throw new ApiError("Sync token expired, please try again", 409, {
                     error: "Sync token expired, please try again",
@@ -104,8 +107,6 @@ async function listCalendarEvents(
                 });
             }
 
-            const errorData = await response.json();
-            console.error("Calendar API error:", errorData);
             throw new Error(`Calendar API error: ${response.status}`);
         }
 
@@ -133,7 +134,8 @@ export async function syncGoogleCalendarAccount(
             .from("user_profiles")
             .select("linked_emails")
             .eq("id", userId)
-            .single();
+            .maybeSingle()
+            .throwOnError();
 
         const linkedEmails = new Set(
             ((userProfile?.linked_emails || []) as string[]).map((email) => normalizeEmail(email))
@@ -143,10 +145,11 @@ export async function syncGoogleCalendarAccount(
             .from("people")
             .select(`
                 id,
-                name,
                 people_contact_info (type, value)
             `)
-            .eq("user_id", userId);
+            .eq("user_id", userId)
+            .eq("people_contact_info.user_id", userId)
+            .throwOnError();
 
         const emailToContact = new Map<string, number>();
         for (const contact of contacts || []) {
@@ -165,11 +168,22 @@ export async function syncGoogleCalendarAccount(
         const userEmail = normalizeEmail(oauthRecord.google_email);
 
         for (const event of events) {
-            if (!event.start?.dateTime && !event.start?.date) continue;
+            if (event.status === "cancelled") {
+                await supabase.from("people_calendar_events")
+                    .delete()
+                    .eq("user_id", userId)
+                    .eq("google_oauth_id", oauthRecord.id)
+                    .eq("calendar_id", "primary")
+                    .eq("event_id", event.id)
+                    .throwOnError();
+                continue;
+            }
+            const eventStart = event.start?.dateTime || event.start?.date;
+            if (!eventStart) continue;
 
             const attendees = (event.attendees || []).filter(
                 (attendee) =>
-                    !attendee.self &&
+                    !attendee.self && attendee.email?.trim() &&
                     normalizeEmail(attendee.email) !== userEmail &&
                     !linkedEmails.has(normalizeEmail(attendee.email))
             );
@@ -177,14 +191,13 @@ export async function syncGoogleCalendarAccount(
             if (attendees.length === 0) continue;
 
             const isOrganizer = event.organizer?.self || false;
-            const eventStart = event.start.dateTime || event.start.date;
             const eventEnd = event.end?.dateTime || event.end?.date;
 
             for (const attendee of attendees) {
                 const attendeeEmail = normalizeEmail(attendee.email);
                 const contactId = emailToContact.get(attendeeEmail) || null;
 
-                const { error: upsertError } = await supabase
+                await supabase
                     .from("people_calendar_events")
                     .upsert({
                         user_id: userId,
@@ -204,36 +217,33 @@ export async function syncGoogleCalendarAccount(
                         updated_at: new Date().toISOString(),
                     }, {
                         onConflict: "user_id,google_oauth_id,calendar_id,event_id,attendee_email",
-                    });
+                    }).throwOnError();
 
-                if (!upsertError) {
-                    syncedCount++;
-                    if (contactId) {
-                        linkedCount++;
-
-                        const eventDate = new Date(eventStart!);
-                        if (eventDate <= new Date()) {
-                            await supabase
-                                .from("people")
-                                .update({ last_touchpoint: eventStart })
-                                .eq("id", contactId)
-                                .or(`last_touchpoint.is.null,last_touchpoint.lt.${eventStart}`);
-                        }
+                syncedCount++;
+                if (contactId) {
+                    linkedCount++;
+                    if (new Date(eventStart) <= new Date()) {
+                        await supabase
+                            .from("people")
+                            .update({ last_touchpoint: eventStart })
+                            .eq("id", contactId)
+                            .eq("user_id", userId)
+                            .or(`last_touchpoint.is.null,last_touchpoint.lt.${eventStart}`)
+                            .throwOnError();
                     }
                 }
             }
         }
 
-        await supabase
-            .from("user_google_oauth")
-            .update({
-                sync_cursor: newSyncToken || null,
-                last_sync_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-            })
-            .eq("id", oauthRecord.id);
-
-        console.log(`✓ Synced ${syncedCount} calendar events (${linkedCount} linked to contacts)`);
+        // A failed write leaves the page replayable. Never replace a newer concurrent cursor.
+        const now = new Date().toISOString();
+        const cursor = supabase.from("user_google_oauth")
+            .update({ sync_cursor: newSyncToken || null, last_sync_at: now, updated_at: now })
+            .eq("id", oauthRecord.id)
+            .eq("user_id", userId);
+        if (oauthRecord.sync_cursor) cursor.eq("sync_cursor", oauthRecord.sync_cursor);
+        else cursor.is("sync_cursor", null);
+        await cursor.throwOnError();
 
         return {
             success: true,
@@ -246,7 +256,6 @@ export async function syncGoogleCalendarAccount(
             throw err;
         }
 
-        console.error("Sync error:", err);
-        throw new ApiError(err instanceof Error ? err.message : "Sync failed", 500);
+        throw new ApiError("Sync failed", 500);
     }
 }
