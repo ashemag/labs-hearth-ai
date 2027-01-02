@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+import type { ActiveList } from "../grouping";
 import type { Contact, RolodexList } from "../types";
 import { createContactSearchIndex, normalizeSearchText } from "../search";
 
@@ -16,7 +17,7 @@ interface SemanticSearchResult {
 interface UseRolodexCommandSearchInput {
     contacts: Contact[];
     setLists: React.Dispatch<React.SetStateAction<RolodexList[]>>;
-    setActiveList: React.Dispatch<React.SetStateAction<number | "all" | "curated">>;
+    setActiveList: (list: ActiveList) => void;
     setSearchQuery: React.Dispatch<React.SetStateAction<string>>;
     setSelectedContactId: React.Dispatch<React.SetStateAction<number | null>>;
 }

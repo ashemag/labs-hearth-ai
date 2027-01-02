@@ -1,7 +1,7 @@
 import type { User } from "@supabase/supabase-js";
 import type { CurrentUser } from "@/features/auth/current-user";
 import { buildPrivateMediaUrl, normalizePrivateMediaUrl } from "@/lib/storage-urls";
-import { badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
+import { ApiError, badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
 
 const allowedAvatarTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const maxAvatarSize = 5 * 1024 * 1024;
@@ -19,13 +19,14 @@ export async function getUserProfile(supabase: ServerSupabaseClient, user: User)
     }
 
     const customAvatarUrl = normalizePrivateMediaUrl(profile?.avatar_url, "user-avatars");
-    const { full_name, name, avatar_url, picture } = user.user_metadata ?? {};
+    const { full_name, name, avatar_url, picture, default_list_id } = user.user_metadata ?? {};
     const currentUser: CurrentUser = {
         id: user.id,
         email: user.email || "",
         fullName: [full_name, name].find(value => typeof value === "string" && value) || null,
         avatarUrl: [avatar_url, picture].find(value => typeof value === "string" && value) || null,
         customAvatarUrl,
+        defaultListId: typeof default_list_id === "number" ? default_list_id : null,
     };
 
     return {
@@ -123,6 +124,33 @@ export async function updateUserProfile(
     if (error) {
         console.error("Error updating profile:", error);
         serverError("Failed to update profile");
+    }
+
+    return { success: true };
+}
+
+/** Saves the one list the contacts page opens on, or null for Curated. */
+export async function setDefaultList(supabase: ServerSupabaseClient, userId: string, listId: unknown) {
+    if (listId !== null) {
+        if (typeof listId !== "number" || !Number.isInteger(listId) || listId <= 0) {
+            badRequest("list_id must be a list ID or null");
+        }
+
+        const { data, error } = await supabase
+            .from("rolodex_lists")
+            .select("id")
+            .eq("id", listId)
+            .eq("user_id", userId)
+            .maybeSingle();
+        if (error) serverError("Failed to check list");
+        if (!data) throw new ApiError("List not found", 404);
+    }
+
+    // Kept on the account, so it follows the person to every browser.
+    const { error } = await supabase.auth.updateUser({ data: { default_list_id: listId } });
+    if (error) {
+        console.error("Error saving default list:", error);
+        serverError("Failed to save default view");
     }
 
     return { success: true };

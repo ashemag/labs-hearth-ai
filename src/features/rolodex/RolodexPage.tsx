@@ -29,11 +29,16 @@ import {
     Settings,
     ImagePlus,
     ThumbsDown,
+    Filter,
 } from "lucide-react";
 import { SignOutButton } from "@/features/auth/SignOutButton";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/Sheet";
 import ChatWidget from "@/components/ChatWidget";
 import SketchedHearth from "@/components/hearth/SketchedHearth";
+import AddToFunnel, { type AddPersonResult } from "./components/AddToFunnel";
+import FunnelSummary from "./components/FunnelSummary";
+import { getXUsername, isFunnel, notStartedLabel, withMember, withoutMember, withStage, type PersonEntry } from "./funnel";
+import { errorMessage, requestJson } from "@/features/settings/request";
 import type { Contact, ListUpdates, RolodexList, ContextMenuState, DiscoveryResult, Note } from "./types";
 import CommandSearchModal from "./components/CommandSearchModal";
 import AddContactModal from "./components/AddContactModal";
@@ -43,7 +48,7 @@ import ProfilePanel from "./components/ProfilePanel";
 import ListTabs from "./components/ListTabs";
 import ContactGroups from "./components/ContactGroups";
 import ViewMenu from "./components/ViewMenu";
-import { GROUP_MODES, getVisibleContacts, groupContacts, type ActiveList, type GroupMode } from "./grouping";
+import { GROUP_MODES, getVisibleContacts, groupByStage, groupContacts, sortByActivity, type ActiveList, type GroupMode } from "./grouping";
 import { toast } from "sonner";
 import { smartCropImageToSquare } from "@/lib/smart-image-crop";
 import { useRolodexBootstrap } from "./hooks/useRolodexBootstrap";
@@ -98,6 +103,7 @@ export default function RolodexPage() {
     const [selectedContacts, setSelectedContacts] = useState<Set<number>>(new Set());
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
     const [showListSubmenu, setShowListSubmenu] = useState(false);
+    const [showStageSubmenu, setShowStageSubmenu] = useState(false);
     const [merging, setMerging] = useState(false);
     // Unified link adding state
     const [addingLinkFor, setAddingLinkFor] = useState<number | null>(null);
@@ -114,7 +120,11 @@ export default function RolodexPage() {
     const [editLocation, setEditLocation] = useState("");
     const [editLocationLoading, setEditLocationLoading] = useState(false);
     const [locationSuggestionIndex, setLocationSuggestionIndex] = useState(0);
-    const [activeList, setActiveList] = useState<ActiveList>("curated");
+    const [defaultListId, setDefaultListId] = useState<number | null>(null);
+    // Null until the person picks a view, which shows the default the page loaded with.
+    const [chosenList, setActiveList] = useState<ActiveList | null>(null);
+    const openingList = lists.find((list) => list.id === user?.defaultListId);
+    const activeList: ActiveList = chosenList ?? openingList?.id ?? "curated";
     const [showNewListInput, setShowNewListInput] = useState(false);
     const [newListName, setNewListName] = useState("");
     const [creatingList, setCreatingList] = useState(false);
@@ -271,6 +281,14 @@ export default function RolodexPage() {
         setUserAvatarUrlIndex(0);
     }, [userAvatarUrls]);
 
+    const openList = lists.find((list) => list.id === activeList);
+    const funnel = isFunnel(openList) ? openList : undefined;
+    const isFunnelOpen = !!funnel;
+
+    useEffect(() => {
+        setDefaultListId(user?.defaultListId ?? null);
+    }, [user?.defaultListId]);
+
     const contactGroups = useMemo(() => {
         const visibleContacts = getVisibleContacts({
             contacts,
@@ -280,8 +298,9 @@ export default function RolodexPage() {
             showHiddenContacts,
             searchQuery: deferredSearchQuery,
         });
+        if (funnel) return groupByStage(sortByActivity(visibleContacts), funnel);
         return groupContacts(visibleContacts, groupMode, lists, activeList);
-    }, [activeList, contacts, deferredSearchQuery, groupMode, hiddenListIds, lists, showHiddenContacts]);
+    }, [activeList, contacts, deferredSearchQuery, funnel, groupMode, hiddenListIds, lists, showHiddenContacts]);
 
     useRolodexPageEffects({
         selectedContactId,
@@ -1059,9 +1078,10 @@ export default function RolodexPage() {
         }
 
         const menuWidth = 180;
-        const menuHeight = 250;
+        // A funnel's menu also lists its stages.
+        const menuHeight = isFunnelOpen ? 420 : 250;
         const x = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
-        const y = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
+        const y = Math.max(8, Math.min(e.clientY, window.innerHeight - menuHeight - 8));
 
         setContextMenu({
             x,
@@ -1069,7 +1089,8 @@ export default function RolodexPage() {
             contactId,
         });
         setShowListSubmenu(false);
-    }, [selectedContacts]);
+        setShowStageSubmenu(false);
+    }, [isFunnelOpen, selectedContacts]);
 
     const handleCreateList = async () => {
         if (!newListName.trim()) return;
@@ -1098,19 +1119,87 @@ export default function RolodexPage() {
     };
 
     const handleUpdateList = async (listId: number, updates: ListUpdates) => {
-        const res = await fetch("/api/rolodex/lists", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({ id: listId, ...updates }),
-        });
-        if (!res.ok) throw new Error("Failed to update list");
+        const { list } = await requestJson<{ list: RolodexList }>("/api/rolodex/lists", "PATCH", { id: listId, ...updates });
+        setLists((prev) => prev.map((l) => (l.id === listId ? list : l)).sort((a, b) => a.name.localeCompare(b.name)));
+    };
 
-        setLists((prev) =>
-            prev
-                .map((l) => (l.id === listId ? { ...l, ...updates } : l))
-                .sort((a, b) => a.name.localeCompare(b.name))
-        );
+    const handleCreateFunnel = async (funnel: ListUpdates) => {
+        const { list } = await requestJson<{ list: RolodexList }>("/api/rolodex/lists", "POST", funnel);
+        // The live update for the new list can arrive before this response.
+        setLists((prev) => [...prev.filter((l) => l.id !== list.id), list].sort((a, b) => a.name.localeCompare(b.name)));
+        setActiveList(list.id);
+    };
+
+    const handleStageChange = useCallback(async (peopleIds: number[], stageId: number | null) => {
+        if (!funnel) return;
+        const moving = peopleIds.filter((id) => (
+            funnel.member_ids.includes(id) && (funnel.member_stages[id] ?? null) !== stageId
+        ));
+        const move = (id: number, to: number | null) =>
+            setLists((prev) => prev.map((l) => (l.id === funnel.id ? withStage(l, id, to) : l)));
+
+        moving.forEach((id) => move(id, stageId));
+        const results = await Promise.allSettled(moving.map((id) => (
+            requestJson("/api/rolodex/lists/members", "PATCH", { list_id: funnel.id, people_id: id, stage_id: stageId })
+        )));
+        const failed = moving.filter((_, index) => results[index].status === "rejected");
+        failed.forEach((id) => move(id, funnel.member_stages[id] ?? null));
+        if (failed.length > 0) {
+            toast.error(failed.length === 1 ? "Couldn’t save that stage. Please try again." : `Couldn’t move ${failed.length} people. Please try again.`);
+        }
+    }, [funnel, setLists]);
+
+    const handleRowStageChange = useCallback(
+        (contactId: number, stageId: number | null) => void handleStageChange([contactId], stageId),
+        [handleStageChange]
+    );
+
+    const addContactToFunnel = async (listId: number, peopleId: number): Promise<AddPersonResult> => {
+        try {
+            await requestJson("/api/rolodex/lists/members", "POST", { list_id: listId, people_id: peopleId });
+            setLists((prev) => prev.map((l) => (l.id === listId ? withMember(l, peopleId) : l)));
+            return { ok: true };
+        } catch (error) {
+            return { ok: false, error: errorMessage(error) };
+        }
+    };
+
+    // Uses the contact who is already in Hearth, and creates one only when there isn't any.
+    const addEntryToFunnel = async (listId: number, { kind, text }: PersonEntry): Promise<AddPersonResult> => {
+        const username = kind === "profile" ? getXUsername(text) : null;
+        const existing = contacts.find((contact) => (
+            kind === "name"
+                ? contact.name.trim().toLowerCase() === text.toLowerCase()
+                : username && contact.x_profile?.username.toLowerCase() === username
+        ));
+        if (existing) return addContactToFunnel(listId, existing.id);
+
+        try {
+            const res = await fetch("/api/rolodex/contacts", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify(kind === "profile" ? { handle: text } : { name: text }),
+            });
+            const data = await res.json();
+            if (res.status === 409 && data.contact_id) {
+                const result = await addContactToFunnel(listId, data.contact_id);
+                await fetchContacts();
+                return result;
+            }
+            if (!res.ok) {
+                return {
+                    ok: false,
+                    error: lookupError(res.status, data.error || "Please try again."),
+                    // Without a working token or any requests left, the rest would fail the same way.
+                    stop: res.status === 428 || res.status === 429,
+                };
+            }
+            setContacts((prev) => [data.contact, ...prev.filter((contact) => contact.id !== data.contact.id)]);
+            return addContactToFunnel(listId, data.contact.id);
+        } catch (error) {
+            return { ok: false, error: errorMessage(error) };
+        }
     };
 
     const handleToggleListPin = async ({ id, name, pinned }: RolodexList) => {
@@ -1127,6 +1216,20 @@ export default function RolodexPage() {
             setPinned(pinned);
             if (leavesList) setActiveList((current) => (current === "curated" ? id : current));
             toast.error(`Couldn’t ${pinned ? "unpin" : "pin"} “${name}”`);
+        }
+    };
+
+    const handleToggleDefaultList = async ({ id, name }: RolodexList) => {
+        const previous = defaultListId;
+        const next = previous === id ? null : id;
+
+        setDefaultListId(next);
+        try {
+            await requestJson("/api/user/default-list", "PUT", { list_id: next });
+            toast(next ? `Hearth now opens on “${name}”` : "Hearth now opens on Curated");
+        } catch {
+            setDefaultListId((current) => (current === next ? previous : current));
+            toast.error("Couldn’t change the default view. Please try again.");
         }
     };
 
@@ -1152,15 +1255,7 @@ export default function RolodexPage() {
 
             if (res.ok) {
                 setLists((prev) =>
-                    prev.map((l) =>
-                        l.id === listId
-                            ? {
-                                ...l,
-                                member_count: l.member_count + 1,
-                                member_ids: [...l.member_ids, peopleId],
-                            }
-                            : l
-                    )
+                    prev.map((l) => (l.id === listId ? withMember(l, peopleId) : l))
                 );
             }
         } catch (error) {
@@ -1177,15 +1272,7 @@ export default function RolodexPage() {
 
             if (res.ok) {
                 setLists((prev) =>
-                    prev.map((l) =>
-                        l.id === listId
-                            ? {
-                                ...l,
-                                member_count: Math.max(0, l.member_count - 1),
-                                member_ids: l.member_ids.filter((id) => id !== peopleId),
-                            }
-                            : l
-                    )
+                    prev.map((l) => (l.id === listId ? withoutMember(l, peopleId) : l))
                 );
             }
         } catch (error) {
@@ -1781,6 +1868,36 @@ export default function RolodexPage() {
                             </button>
                         );
                     })()}
+                    {funnel && Array.from(selectedContacts).some((id) => funnel.member_ids.includes(id)) && (
+                        <div>
+                            <button
+                                onClick={() => setShowStageSubmenu((open) => !open)}
+                                aria-expanded={showStageSubmenu}
+                                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
+                            >
+                                <Filter className="h-4 w-4" />
+                                <span className="flex-1">Move to stage</span>
+                                <ChevronRight className={`h-3.5 w-3.5 text-gray-400 transition-transform ${showStageSubmenu ? "rotate-90" : ""}`} />
+                            </button>
+                            {showStageSubmenu && (
+                                <div className="max-h-40 overflow-y-auto border-t border-gray-100 py-1 dark:border-gray-800">
+                                    {[{ id: null, name: notStartedLabel }, ...funnel.stages].map((stage) => (
+                                        <button
+                                            key={stage.id ?? "none"}
+                                            onClick={() => {
+                                                void handleStageChange(Array.from(selectedContacts), stage.id);
+                                                setContextMenu(null);
+                                                setSelectedContacts(new Set());
+                                            }}
+                                            className="block w-full truncate py-1.5 pl-9 pr-3 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
+                                        >
+                                            {stage.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
                     {/* Add to list - inline expandable section */}
                     {selectedContacts.size >= 1 && lists.length > 0 && (
                         <>
@@ -2602,14 +2719,18 @@ export default function RolodexPage() {
                                 setNewListName={setNewListName}
                                 creatingList={creatingList}
                                 handleCreateList={handleCreateList}
+                                onCreateFunnel={handleCreateFunnel}
                                 onUpdateList={handleUpdateList}
                                 onTogglePin={handleToggleListPin}
+                                defaultListId={defaultListId}
+                                onToggleDefault={handleToggleDefaultList}
                                 onDeleteList={handleDeleteList}
                                 hiddenListIds={hiddenListIds}
                                 setHiddenListIds={setHiddenListIds}
                                 onDiscover={() => setShowDiscovery(true)}
                             />
                             <ViewMenu
+                                isFunnel={!!funnel}
                                 groupMode={groupMode}
                                 setGroupMode={setGroupMode}
                                 showLastNote={showLastNote}
@@ -2639,6 +2760,18 @@ export default function RolodexPage() {
                             />
                         )}
 
+                        {funnel && (
+                            <div key={funnel.id}>
+                                <FunnelSummary list={funnel} onSave={(updates) => handleUpdateList(funnel.id, updates)} />
+                                <AddToFunnel
+                                    list={funnel}
+                                    contacts={contacts}
+                                    onAddContact={(contactId) => addContactToFunnel(funnel.id, contactId)}
+                                    onAddEntry={(entry) => addEntryToFunnel(funnel.id, entry)}
+                                />
+                            </div>
+                        )}
+
                         {contactGroups.length > 0 ? (
                             <ContactGroups
                                 groups={contactGroups}
@@ -2648,6 +2781,8 @@ export default function RolodexPage() {
                                 onRowClick={handleRowClick}
                                 onRowMenu={handleContextMenu}
                                 renderNoteWithMentions={renderNoteWithMentions}
+                                funnel={funnel}
+                                onStageChange={handleRowStageChange}
                             />
                         ) : (
                             <div className="border-t border-gray-200 py-20 text-center">
@@ -2655,11 +2790,13 @@ export default function RolodexPage() {
                                 <p className="mt-1 text-[13px] text-gray-500">
                                     {activeList === "curated"
                                         ? "People appear here once you write a note about them."
+                                        : funnel
+                                            ? "Add the first person with the field above."
                                         : typeof activeList === "number"
                                             ? "Open the menu on anyone’s row to add them to this list."
                                             : "Everyone is hidden right now."}
                                 </p>
-                                {activeList !== "all" && (
+                                {activeList !== "all" && !funnel && (
                                     <button
                                         type="button"
                                         onClick={() => setActiveList("all")}

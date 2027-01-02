@@ -15,6 +15,7 @@ export function useRolodexBootstrap() {
     const [contacts, setContacts] = useState<Contact[]>([]);
     const [loading, setLoading] = useState(true);
     const [lists, setLists] = useState<RolodexList[]>([]);
+    const [listsLoaded, setListsLoaded] = useState(false);
     const [todos, setTodos] = useState<Todo[]>([]);
     const [allLocations, setAllLocations] = useState<string[]>([]);
     const [standaloneCompliments, setStandaloneCompliments] = useState<StandaloneCompliment[]>([]);
@@ -86,6 +87,8 @@ export function useRolodexBootstrap() {
             }
         } catch (error) {
             console.error("Error fetching lists:", error);
+        } finally {
+            setListsLoaded(true);
         }
     }, []);
 
@@ -306,7 +309,8 @@ export function useRolodexBootstrap() {
         userMenuRef,
         contacts,
         setContacts,
-        loading,
+        // Waits for lists when the page opens on one, so Curated never shows first.
+        loading: loading || (!!user?.defaultListId && !listsLoaded),
         lists,
         setLists,
         todos,

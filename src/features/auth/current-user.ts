@@ -4,6 +4,8 @@ export interface CurrentUser {
   avatarUrl: string | null;
   fullName: string | null;
   customAvatarUrl: string | null;
+  /** The list the contacts page opens on. Null opens Curated. */
+  defaultListId: number | null;
 }
 
 interface ProfileResponse {

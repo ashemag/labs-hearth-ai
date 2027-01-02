@@ -40,3 +40,26 @@ export async function deleteListMember(
         serverError("Failed to remove contact from list");
     }
 }
+
+/** Moves someone to a stage of a funnel. Null means they have not started. */
+export async function setListMemberStage(
+    supabase: ServerSupabaseClient,
+    userId: string,
+    input: { listId: number; peopleId: number; stageId: number | null }
+) {
+    const { data, error } = await supabase
+        .from("rolodex_list_members")
+        .update({ stage_id: input.stageId })
+        .eq("list_id", input.listId)
+        .eq("people_id", input.peopleId)
+        .eq("user_id", userId)
+        .select("id");
+
+    // The stage was removed, or belongs to another list.
+    if (error?.code === "23503") throw new ApiError("Stage not found", 404);
+    if (error) {
+        console.error("Error moving list member:", error);
+        serverError("Failed to move contact");
+    }
+    if (data.length === 0) throw new ApiError("This person is not in the list", 404);
+}
