@@ -91,7 +91,7 @@ export default function XSettings() {
                                 onChange={event => setHasInput(!!event.target.value.trim())}
                             />
                             <p id="x-token-help" className="text-xs text-muted-foreground">
-                                Hearth encrypts your token on the server and uses it only for your account.
+                                Hearth encrypts your token on the server.
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
