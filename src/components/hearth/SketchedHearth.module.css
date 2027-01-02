@@ -1,6 +1,6 @@
 .sketch {
   position: relative;
-  width: min(260px, 62vw);
+  width: min(180px, 45vw);
 }
 
 .sketch svg {
