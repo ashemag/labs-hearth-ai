@@ -35,3 +35,5 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: test-only
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_fixture
       - run: npm run test:browser
+      - run: npm run test:onboarding -- --out-dir="$RUNNER_TEMP/onboarding"
+      - run: npm audit --omit=dev

@@ -17,6 +17,7 @@ Run these checks before shipping changes.
 npm run check
 npm run build
 npm run test:browser
+npm run test:onboarding -- --out-dir="$(mktemp -d)"
 npm audit --omit=dev
 ```
 
@@ -30,6 +31,9 @@ Run the browser suite after building. It launches local Chrome, serves the
 built Rolodex from disk, and intercepts network traffic with fixture accounts.
 Set `CHROME_PATH` to use a different Chrome or Chromium executable. The suite
 requires no running development server or live account.
+
+The onboarding check bundles the Remotion project in a temporary folder.
+It leaves the published video untouched.
 
 ## Contact lists
 
