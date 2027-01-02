@@ -10,6 +10,7 @@
 
 import { useState, useCallback, useRef, useMemo, useDeferredValue, useEffect } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
     Loader2,
     Plus,
@@ -56,6 +57,19 @@ import { useRolodexTodos } from "./hooks/useRolodexTodos";
 
 const headerButton = "flex h-9 items-center justify-center gap-2 rounded-lg text-gray-500 outline-none transition-colors hover:bg-gray-50 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-gray-900";
 
+function lookupError(status: number, message: string) {
+    if (status !== 428) return message;
+    return (
+        <>
+            Add your X Bearer Token in{" "}
+            <Link href="/app/settings?tab=x" className="underline underline-offset-2">
+                Settings → X API
+            </Link>{" "}
+            to use X lookups.
+        </>
+    );
+}
+
 export default function RolodexPage() {
     const {
         authLoading,
@@ -83,7 +97,7 @@ export default function RolodexPage() {
     const [addHandle, setAddHandle] = useState("");
     const [addName, setAddName] = useState("");
     const [addLoading, setAddLoading] = useState(false);
-    const [addError, setAddError] = useState<string | null>(null);
+    const [addError, setAddError] = useState<React.ReactNode>(null);
     const [savingNote, setSavingNote] = useState(false);
     const [selectedContacts, setSelectedContacts] = useState<Set<number>>(new Set());
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -93,7 +107,7 @@ export default function RolodexPage() {
     const [addingLinkFor, setAddingLinkFor] = useState<number | null>(null);
     const [linkInput, setLinkInput] = useState("");
     const [linkLoading, setLinkLoading] = useState(false);
-    const [linkError, setLinkError] = useState<string | null>(null);
+    const [linkError, setLinkError] = useState<React.ReactNode>(null);
     const [editingNameFor, setEditingNameFor] = useState<number | null>(null);
     const [editName, setEditName] = useState("");
     const [editNameLoading, setEditNameLoading] = useState(false);
@@ -189,9 +203,8 @@ export default function RolodexPage() {
     const [showDiscovery, setShowDiscovery] = useState(false);
     const [discoveryUsername, setDiscoveryUsername] = useState("");
     const [discoveryLoading, setDiscoveryLoading] = useState(false);
-    const [discoveryPrefillLoading, setDiscoveryPrefillLoading] = useState(false);
     const [discoveryResult, setDiscoveryResult] = useState<DiscoveryResult | null>(null);
-    const [discoveryError, setDiscoveryError] = useState<string | null>(null);
+    const [discoveryError, setDiscoveryError] = useState<React.ReactNode>(null);
     // Delete confirmation state
     const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
     const [deleteLoading, setDeleteLoading] = useState(false);
@@ -317,7 +330,7 @@ export default function RolodexPage() {
             const data = await res.json();
 
             if (!res.ok) {
-                setAddError(data.error || "Failed to add contact");
+                setAddError(lookupError(res.status, data.error || "Failed to add contact"));
                 return;
             }
 
@@ -1422,7 +1435,7 @@ export default function RolodexPage() {
                 const data = await res.json();
 
                 if (!res.ok) {
-                    setLinkError(data.error || "Failed to link X profile");
+                    setLinkError(lookupError(res.status, data.error || "Failed to link X profile"));
                     return;
                 }
 
@@ -1635,25 +1648,8 @@ export default function RolodexPage() {
     };
 
     // Discovery - fetch top interactions for a username
-    const handleOpenDiscovery = async () => {
-        setShowDiscovery(true);
-        if (discoveryUsername) return;
-
-        // Start from the last person the user replied to, when that's available.
-        setDiscoveryPrefillLoading(true);
-        try {
-            const res = await fetch("/api/rolodex/last-reply", { credentials: "include" });
-            const data = await res.json();
-            if (data.username) setDiscoveryUsername(data.username);
-        } catch {
-            // Not critical
-        } finally {
-            setDiscoveryPrefillLoading(false);
-        }
-    };
-
     const handleDiscoverySearch = async () => {
-        if (!discoveryUsername.trim()) return;
+        if (discoveryLoading || !discoveryUsername.trim()) return;
 
         setDiscoveryLoading(true);
         setDiscoveryError(null);
@@ -1668,7 +1664,7 @@ export default function RolodexPage() {
             const data = await res.json();
 
             if (!res.ok) {
-                setDiscoveryError(data.error || "Failed to fetch interactions");
+                setDiscoveryError(lookupError(res.status, data.error || "Failed to fetch interactions"));
                 return;
             }
 
@@ -1682,21 +1678,24 @@ export default function RolodexPage() {
 
     // Add a discovered person to the rolodex
     const handleAddFromDiscovery = async (username: string) => {
+        setDiscoveryError(null);
         try {
             const res = await fetch("/api/rolodex/contacts", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
-                body: JSON.stringify({ handle: username }),
+                body: JSON.stringify({ handle: `@${username}` }),
             });
 
             const data = await res.json();
 
             if (res.ok && data.contact) {
                 setContacts((prev) => [data.contact, ...prev]);
+            } else {
+                setDiscoveryError(lookupError(res.status, data.error || "Failed to add contact"));
             }
-        } catch (error) {
-            console.error("Error adding contact from discovery:", error);
+        } catch {
+            setDiscoveryError("Network error. Please try again.");
         }
     };
 
@@ -2757,7 +2756,7 @@ export default function RolodexPage() {
                                 hiddenListIds={hiddenListIds}
                                 setHiddenListIds={setHiddenListIds}
                                 handleToggleListPin={handleToggleListPin}
-                                onDiscover={handleOpenDiscovery}
+                                onDiscover={() => setShowDiscovery(true)}
                             />
                             <ViewMenu
                                 groupMode={groupMode}
@@ -2775,7 +2774,6 @@ export default function RolodexPage() {
                                 discoveryUsername={discoveryUsername}
                                 setDiscoveryUsername={setDiscoveryUsername}
                                 discoveryLoading={discoveryLoading}
-                                discoveryPrefillLoading={discoveryPrefillLoading}
                                 discoveryResult={discoveryResult}
                                 discoveryError={discoveryError}
                                 contacts={contacts}

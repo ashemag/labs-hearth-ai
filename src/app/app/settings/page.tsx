@@ -29,12 +29,14 @@ import {
     AlertTriangle,
     RefreshCw,
     Hash,
+    AtSign,
 } from "lucide-react";
 import { loadCurrentUser, type CurrentUser } from "@/features/auth/current-user";
+import XSettings from "@/features/settings/XSettings";
 import { toast } from "sonner";
 import { smartCropImageToSquare } from "@/lib/smart-image-crop";
 
-type SettingsTab = "profile" | "ai" | "slack" | "imessage" | "calendar";
+type SettingsTab = "profile" | "ai" | "x" | "slack" | "imessage" | "calendar";
 
 
 interface PreviewMessage {
@@ -156,7 +158,7 @@ function SettingsPageContent() {
     const searchParams = useSearchParams();
     const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
         const tab = searchParams.get("tab");
-        if (tab === "profile" || tab === "calendar" || tab === "imessage" || tab === "ai" || tab === "slack") {
+        if (tab === "profile" || tab === "calendar" || tab === "imessage" || tab === "ai" || tab === "x" || tab === "slack") {
             return tab;
         }
         return "profile";
@@ -807,9 +809,9 @@ function SettingsPageContent() {
                 </div>
             </header>
 
-            <div className="flex min-h-[calc(100vh-57px)]">
+            <div className="flex flex-col sm:flex-row min-h-[calc(100vh-57px)]">
                 {/* Left Sidebar - Full height, fixed to left */}
-                <nav className="w-56 flex-shrink-0 border-r border-gray-100 dark:border-gray-800 px-4 py-6 space-y-1">
+                <nav aria-label="Settings" className="grid grid-cols-2 min-[420px]:grid-cols-3 gap-1 sm:block sm:w-56 flex-shrink-0 border-b sm:border-b-0 sm:border-r border-gray-100 dark:border-gray-800 px-4 py-3 sm:py-6 sm:space-y-1">
                     <button
                         onClick={() => setActiveTab("profile")}
                         className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
@@ -831,6 +833,18 @@ function SettingsPageContent() {
                     >
                         <Sparkles className="h-4 w-4" />
                         AI Agent
+                    </button>
+                    <button
+                        onClick={() => setActiveTab("x")}
+                        aria-pressed={activeTab === "x"}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
+                            activeTab === "x"
+                                ? "bg-gray-900 dark:bg-white text-white dark:text-gray-900"
+                                : "text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
+                        }`}
+                    >
+                        <AtSign className="h-4 w-4" />
+                        X API
                     </button>
                     <button
                         onClick={() => setActiveTab("slack")}
@@ -868,7 +882,9 @@ function SettingsPageContent() {
                 </nav>
 
                 {/* Content Area */}
-                <div className="flex-1 min-w-0 px-8 py-6">
+                <div className="flex-1 min-w-0 px-4 sm:px-8 py-6">
+                        {activeTab === "x" && <XSettings />}
+
                         {/* Profile Settings */}
                         {activeTab === "profile" && (
                             <section>

@@ -1,3 +1,6 @@
+import { normalizeLocation } from "@/lib/location/normalize";
+import { fetchXProfile } from "@/lib/x";
+
 const joinedDatePattern = /^Joined\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}$/i;
 
 function normalizeComparable(value: string) {
@@ -39,4 +42,22 @@ export function sanitizeXBio(rawBio: string | null | undefined, rawLocation?: st
     }
 
     return cleaned;
+}
+
+export async function loadXProfile(userId: string, username: string) {
+    const user = await fetchXProfile(userId, username);
+    return {
+        xUserId: user.id,
+        profile: {
+            username: user.username.toLowerCase(),
+            display_name: user.name || user.username,
+            bio: sanitizeXBio(user.description, user.location),
+            location: normalizeLocation(user.location),
+            profile_image_url: user.profile_image_url?.replace("_normal.", "_400x400.") || null,
+            followers_count: user.public_metrics?.followers_count ?? null,
+            following_count: user.public_metrics?.following_count ?? null,
+            verified: user.verified ?? false,
+            website_url: user.url || null,
+        },
+    };
 }

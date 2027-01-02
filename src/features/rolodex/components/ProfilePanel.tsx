@@ -156,7 +156,7 @@ interface ProfilePanelProps {
     linkInput: string;
     setLinkInput: (value: string) => void;
     linkLoading: boolean;
-    linkError: string | null;
+    linkError: React.ReactNode;
 
     // Contact info state
     addingContactInfoFor: number | null;

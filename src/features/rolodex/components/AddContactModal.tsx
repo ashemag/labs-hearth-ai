@@ -9,7 +9,7 @@ interface AddContactModalProps {
     addName: string;
     setAddName: (value: string) => void;
     addLoading: boolean;
-    addError: string | null;
+    addError: React.ReactNode;
     setAddError: (error: string | null) => void;
     onSubmit: (e: React.FormEvent) => void;
     onClose: () => void;
