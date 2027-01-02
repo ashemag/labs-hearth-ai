@@ -108,7 +108,7 @@ const ContactRow = memo(function ContactRow({
             <div className="min-w-0 flex-1">
                 <button
                     type="button"
-                    className="block max-w-full truncate rounded text-left text-[15px] font-medium leading-5 tracking-[-0.01em] text-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
+                    className="block max-w-full truncate rounded text-left text-sm font-medium text-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
                 >
                     {contact.name}
                 </button>
@@ -194,7 +194,7 @@ function ContactGroups({
                         key={group.key}
                         aria-label={group.label ?? "Everyone, most recent first"}
                         className={cn(
-                            "border-t border-gray-200 py-3",
+                            "border-t border-gray-200 py-2",
                             group.label && "lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8"
                         )}
                     >

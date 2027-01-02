@@ -19,7 +19,7 @@
   overflow: hidden;
   isolation: isolate;
   color: var(--ink);
-  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
   text-align: center;
   background: #f0e8d9 url("/backgrounds/hearth-wall.webp") 50% 50% / cover;
 }

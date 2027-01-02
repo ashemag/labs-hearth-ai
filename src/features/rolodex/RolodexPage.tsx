@@ -10,25 +10,22 @@
 
 import { useState, useCallback, useRef, useMemo, useDeferredValue, useEffect } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
     Loader2,
     Plus,
     X,
     Trash2,
     Merge,
-    Pencil,
     Check,
     Search,
     CheckCircle2,
     ChevronRight,
     ClipboardList,
     PanelRightClose,
-    Pin,
-    PinOff,
     Eye,
     Sparkles,
     LogOut,
-    Palette,
     Settings,
     ImagePlus,
     ThumbsDown,
@@ -37,7 +34,7 @@ import { SignOutButton } from "@/features/auth/SignOutButton";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/Sheet";
 import ChatWidget from "@/components/ChatWidget";
 import SketchedHearth from "@/components/hearth/SketchedHearth";
-import type { Contact, RolodexList, ContextMenuState, DiscoveryResult, Note } from "./types";
+import type { Contact, ListUpdates, RolodexList, ContextMenuState, DiscoveryResult, Note } from "./types";
 import CommandSearchModal from "./components/CommandSearchModal";
 import AddContactModal from "./components/AddContactModal";
 import DiscoveryPanel from "./components/DiscoveryPanel";
@@ -55,6 +52,19 @@ import { useRolodexPageEffects } from "./hooks/useRolodexPageEffects";
 import { useRolodexTodos } from "./hooks/useRolodexTodos";
 
 const headerButton = "flex h-9 items-center justify-center gap-2 rounded-lg text-gray-500 outline-none transition-colors hover:bg-gray-50 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-gray-900";
+
+function lookupError(status: number, message: string) {
+    if (status !== 428) return message;
+    return (
+        <>
+            Add your X Bearer Token in{" "}
+            <Link href="/app/settings?tab=x" className="underline underline-offset-2">
+                Settings → X API
+            </Link>{" "}
+            to use X lookups.
+        </>
+    );
+}
 
 export default function RolodexPage() {
     const {
@@ -83,7 +93,7 @@ export default function RolodexPage() {
     const [addHandle, setAddHandle] = useState("");
     const [addName, setAddName] = useState("");
     const [addLoading, setAddLoading] = useState(false);
-    const [addError, setAddError] = useState<string | null>(null);
+    const [addError, setAddError] = useState<React.ReactNode>(null);
     const [savingNote, setSavingNote] = useState(false);
     const [selectedContacts, setSelectedContacts] = useState<Set<number>>(new Set());
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -93,7 +103,7 @@ export default function RolodexPage() {
     const [addingLinkFor, setAddingLinkFor] = useState<number | null>(null);
     const [linkInput, setLinkInput] = useState("");
     const [linkLoading, setLinkLoading] = useState(false);
-    const [linkError, setLinkError] = useState<string | null>(null);
+    const [linkError, setLinkError] = useState<React.ReactNode>(null);
     const [editingNameFor, setEditingNameFor] = useState<number | null>(null);
     const [editName, setEditName] = useState("");
     const [editNameLoading, setEditNameLoading] = useState(false);
@@ -106,10 +116,6 @@ export default function RolodexPage() {
     const [locationSuggestionIndex, setLocationSuggestionIndex] = useState(0);
     const [activeList, setActiveList] = useState<ActiveList>("curated");
     const [showNewListInput, setShowNewListInput] = useState(false);
-    const [listPickerOpen, setListPickerOpen] = useState<number | null>(null);
-    const [listContextMenu, setListContextMenu] = useState<{ x: number; y: number; listId: number } | null>(null);
-    const [renamingListId, setRenamingListId] = useState<number | null>(null);
-    const [renameListValue, setRenameListValue] = useState("");
     const [newListName, setNewListName] = useState("");
     const [creatingList, setCreatingList] = useState(false);
     const [showListDropdownFor, setShowListDropdownFor] = useState<number | null>(null);
@@ -150,7 +156,6 @@ export default function RolodexPage() {
     const [boostImagePreview, setBoostImagePreview] = useState<string | null>(null);
     const [boostDragOver, setBoostDragOver] = useState(false);
     const [boostExtracting, setBoostExtracting] = useState(false);
-    const pendingListDeleteRef = useRef<{ list: RolodexList; timeoutId: ReturnType<typeof setTimeout> } | null>(null);
     const {
         completedTodosExpanded,
         setCompletedTodosExpanded,
@@ -189,9 +194,8 @@ export default function RolodexPage() {
     const [showDiscovery, setShowDiscovery] = useState(false);
     const [discoveryUsername, setDiscoveryUsername] = useState("");
     const [discoveryLoading, setDiscoveryLoading] = useState(false);
-    const [discoveryPrefillLoading, setDiscoveryPrefillLoading] = useState(false);
     const [discoveryResult, setDiscoveryResult] = useState<DiscoveryResult | null>(null);
-    const [discoveryError, setDiscoveryError] = useState<string | null>(null);
+    const [discoveryError, setDiscoveryError] = useState<React.ReactNode>(null);
     // Delete confirmation state
     const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
     const [deleteLoading, setDeleteLoading] = useState(false);
@@ -285,7 +289,6 @@ export default function RolodexPage() {
         setGeneratingSummaryFor,
         setContacts,
         setContextMenu,
-        setListContextMenu,
         setShowListSubmenu,
         setSelectedContacts,
         showTodoSheet,
@@ -317,7 +320,7 @@ export default function RolodexPage() {
             const data = await res.json();
 
             if (!res.ok) {
-                setAddError(data.error || "Failed to add contact");
+                setAddError(lookupError(res.status, data.error || "Failed to add contact"));
                 return;
             }
 
@@ -1094,120 +1097,48 @@ export default function RolodexPage() {
         }
     };
 
-    const handleDeleteList = (listId: number) => {
-        // Cancel any existing pending delete and execute it immediately
-        if (pendingListDeleteRef.current) {
-            clearTimeout(pendingListDeleteRef.current.timeoutId);
-            fetch(`/api/rolodex/lists?id=${pendingListDeleteRef.current.list.id}`, {
-                method: "DELETE",
-                credentials: "include",
-            }).catch((err) => console.error("Error deleting list:", err));
-            pendingListDeleteRef.current = null;
-        }
-
-        const listToDelete = lists.find((l) => l.id === listId);
-        if (!listToDelete) return;
-
-        // Optimistically remove
-        setLists((prev) => prev.filter((l) => l.id !== listId));
-        if (activeList === listId) {
-            setActiveList("curated");
-        }
-
-        // Schedule actual delete after 5 seconds
-        const timeoutId = setTimeout(async () => {
-            try {
-                await fetch(`/api/rolodex/lists?id=${listId}`, {
-                    method: "DELETE",
-                    credentials: "include",
-                });
-            } catch (error) {
-                console.error("Error deleting list:", error);
-            }
-            pendingListDeleteRef.current = null;
-        }, 5000);
-
-        pendingListDeleteRef.current = { list: listToDelete, timeoutId };
-
-        toast(`Deleted "${listToDelete.name}"`, {
-            duration: 5000,
-            action: {
-                label: "Undo",
-                onClick: () => {
-                    if (pendingListDeleteRef.current?.list.id === listId) {
-                        clearTimeout(pendingListDeleteRef.current.timeoutId);
-                        setLists((prev) => [...prev, listToDelete].sort((a, b) => a.id - b.id));
-                        pendingListDeleteRef.current = null;
-                    }
-                },
-            },
+    const handleUpdateList = async (listId: number, updates: ListUpdates) => {
+        const res = await fetch("/api/rolodex/lists", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ id: listId, ...updates }),
         });
-    };
+        if (!res.ok) throw new Error("Failed to update list");
 
-    const handleUpdateListAppearance = async (listId: number, updates: { color?: string; emoji?: string }) => {
-        // Optimistic update
         setLists((prev) =>
-            prev.map((l) => (l.id === listId ? { ...l, ...updates, emoji: updates.emoji ?? l.emoji } : l))
+            prev
+                .map((l) => (l.id === listId ? { ...l, ...updates } : l))
+                .sort((a, b) => a.name.localeCompare(b.name))
         );
+    };
 
+    const handleToggleListPin = async ({ id, name, pinned }: RolodexList) => {
+        const setPinned = (value: boolean) =>
+            setLists((prev) => prev.map((l) => (l.id === id ? { ...l, pinned: value } : l)));
+        // An open list always has a tab, so unpinning one has to leave it or nothing would seem to change.
+        const leavesList = pinned && activeList === id;
+
+        setPinned(!pinned);
+        if (leavesList) setActiveList("curated");
         try {
-            await fetch("/api/rolodex/lists", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ id: listId, ...updates }),
-            });
-        } catch (error) {
-            console.error("Error updating list appearance:", error);
+            await handleUpdateList(id, { pinned: !pinned });
+        } catch {
+            setPinned(pinned);
+            if (leavesList) setActiveList((current) => (current === "curated" ? id : current));
+            toast.error(`Couldn’t ${pinned ? "unpin" : "pin"} “${name}”`);
         }
     };
 
-    const handleRenameList = async (listId: number, name: string) => {
-        if (!name.trim()) {
-            setRenamingListId(null);
-            return;
-        }
-        setLists((prev) => prev.map((l) => (l.id === listId ? { ...l, name: name.trim() } : l)));
-        try {
-            await fetch("/api/rolodex/lists", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ id: listId, name: name.trim() }),
-            });
-        } catch (error) {
-            console.error("Error renaming list:", error);
-        }
-        setRenamingListId(null);
-    };
+    const handleDeleteList = async (listId: number) => {
+        const res = await fetch(`/api/rolodex/lists?id=${listId}`, {
+            method: "DELETE",
+            credentials: "include",
+        });
+        if (!res.ok) throw new Error("Failed to delete list");
 
-    const handleToggleListPin = async (listId: number, pinned: boolean) => {
-        // Optimistic update
-        setLists((prev) =>
-            prev.map((l) => (l.id === listId ? { ...l, pinned } : l))
-        );
-
-        try {
-            const res = await fetch("/api/rolodex/lists", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                credentials: "include",
-                body: JSON.stringify({ id: listId, pinned }),
-            });
-
-            if (!res.ok) {
-                // Revert on error
-                setLists((prev) =>
-                    prev.map((l) => (l.id === listId ? { ...l, pinned: !pinned } : l))
-                );
-            }
-        } catch (error) {
-            console.error("Error toggling list pin:", error);
-            // Revert on error
-            setLists((prev) =>
-                prev.map((l) => (l.id === listId ? { ...l, pinned: !pinned } : l))
-            );
-        }
+        setLists((prev) => prev.filter((l) => l.id !== listId));
+        setActiveList((current) => (current === listId ? "curated" : current));
     };
 
     const handleAddToList = async (listId: number, peopleId: number) => {
@@ -1422,7 +1353,7 @@ export default function RolodexPage() {
                 const data = await res.json();
 
                 if (!res.ok) {
-                    setLinkError(data.error || "Failed to link X profile");
+                    setLinkError(lookupError(res.status, data.error || "Failed to link X profile"));
                     return;
                 }
 
@@ -1635,25 +1566,8 @@ export default function RolodexPage() {
     };
 
     // Discovery - fetch top interactions for a username
-    const handleOpenDiscovery = async () => {
-        setShowDiscovery(true);
-        if (discoveryUsername) return;
-
-        // Start from the last person the user replied to, when that's available.
-        setDiscoveryPrefillLoading(true);
-        try {
-            const res = await fetch("/api/rolodex/last-reply", { credentials: "include" });
-            const data = await res.json();
-            if (data.username) setDiscoveryUsername(data.username);
-        } catch {
-            // Not critical
-        } finally {
-            setDiscoveryPrefillLoading(false);
-        }
-    };
-
     const handleDiscoverySearch = async () => {
-        if (!discoveryUsername.trim()) return;
+        if (discoveryLoading || !discoveryUsername.trim()) return;
 
         setDiscoveryLoading(true);
         setDiscoveryError(null);
@@ -1668,7 +1582,7 @@ export default function RolodexPage() {
             const data = await res.json();
 
             if (!res.ok) {
-                setDiscoveryError(data.error || "Failed to fetch interactions");
+                setDiscoveryError(lookupError(res.status, data.error || "Failed to fetch interactions"));
                 return;
             }
 
@@ -1682,21 +1596,24 @@ export default function RolodexPage() {
 
     // Add a discovered person to the rolodex
     const handleAddFromDiscovery = async (username: string) => {
+        setDiscoveryError(null);
         try {
             const res = await fetch("/api/rolodex/contacts", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
-                body: JSON.stringify({ handle: username }),
+                body: JSON.stringify({ handle: `@${username}` }),
             });
 
             const data = await res.json();
 
             if (res.ok && data.contact) {
                 setContacts((prev) => [data.contact, ...prev]);
+            } else {
+                setDiscoveryError(lookupError(res.status, data.error || "Failed to add contact"));
             }
-        } catch (error) {
-            console.error("Error adding contact from discovery:", error);
+        } catch {
+            setDiscoveryError("Network error. Please try again.");
         }
     };
 
@@ -1775,7 +1692,7 @@ export default function RolodexPage() {
     }
 
     return (
-        <div className="min-h-screen bg-white font-inter text-gray-900 safe-area-inset">
+        <div className="min-h-screen bg-white text-gray-900 safe-area-inset">
             {/* Command+K Search Modal */}
             {showCommandSearch && (
                 <CommandSearchModal
@@ -1982,66 +1899,6 @@ export default function RolodexPage() {
             )}
 
 
-            {/* List Context Menu */}
-            {listContextMenu && (() => {
-                const list = lists.find(l => l.id === listContextMenu.listId);
-                if (!list) return null;
-                return (
-                    <>
-                        <div className="fixed inset-0 z-40" onClick={() => setListContextMenu(null)} />
-                        <div
-                            data-rolodex-list-context-menu="true"
-                            className="fixed z-50 bg-white dark:bg-gray-900 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 py-1 min-w-[180px]"
-                            style={{ left: listContextMenu.x, top: listContextMenu.y }}
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <button
-                                onClick={() => {
-                                    setRenamingListId(list.id);
-                                    setRenameListValue(list.name);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2"
-                            >
-                                <Pencil className="h-4 w-4" />
-                                Rename
-                            </button>
-                            <button
-                                onClick={() => {
-                                    setListPickerOpen(list.id);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2"
-                            >
-                                <Palette className="h-4 w-4" />
-                                Change icon
-                            </button>
-                            <button
-                                onClick={() => {
-                                    handleToggleListPin(list.id, !list.pinned);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2"
-                            >
-                                {list.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
-                                {list.pinned ? "Unpin" : "Pin to sidebar"}
-                            </button>
-                            <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
-                            <button
-                                onClick={() => {
-                                    handleDeleteList(list.id);
-                                    setListContextMenu(null);
-                                }}
-                                className="w-full px-4 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center gap-2"
-                            >
-                                <Trash2 className="h-4 w-4" />
-                                Delete list
-                            </button>
-                        </div>
-                    </>
-                );
-            })()}
-
             {/* Delete Confirmation Modal */}
             {deleteConfirm && (
                 <div
@@ -2052,7 +1909,7 @@ export default function RolodexPage() {
                         className="bg-white dark:bg-gray-900 rounded-xl w-full max-w-sm p-6 shadow-2xl"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+                        <h3 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white mb-2">
                             Delete contact
                         </h3>
                         <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
@@ -2328,7 +2185,7 @@ export default function RolodexPage() {
                                     <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-4">
                                         <Sparkles className="h-8 w-8 text-gray-400 dark:text-gray-500" />
                                     </div>
-                                    <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                                    <h3 className="text-lg font-medium tracking-tight text-gray-900 dark:text-white mb-2">
                                         No compliments yet
                                     </h3>
                                     <p className="text-sm text-gray-500 dark:text-gray-400 max-w-[240px]">
@@ -2554,7 +2411,7 @@ export default function RolodexPage() {
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="flex items-center justify-between mb-4">
-                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                            <h2 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">
                                 Add To Do
                             </h2>
                             <button
@@ -2640,7 +2497,7 @@ export default function RolodexPage() {
                         >
                             <Search className="h-4 w-4" />
                             <span className="hidden text-[13px] sm:inline">Search</span>
-                            <kbd className="hidden font-inter text-xs sm:inline">⌘K</kbd>
+                            <kbd className="hidden font-sans text-xs sm:inline">⌘K</kbd>
                         </button>
                         <button type="button" aria-label="To dos" title="To dos" onClick={() => setShowTodoSheet(true)} className={`${headerButton} w-9`}>
                             <ClipboardList className="h-4 w-4" />
@@ -2729,12 +2586,12 @@ export default function RolodexPage() {
             </header>
 
             {/* Main Content */}
-            <div className="mx-auto w-full max-w-5xl px-5 pb-32 pt-10 sm:px-8 sm:pt-16">
+            <div className="mx-auto w-full max-w-5xl px-5 pb-32 pt-2 sm:px-8 sm:pt-4">
                 <h1 className="sr-only">People</h1>
 
                 {!loading && contacts.length > 0 && (
                     <>
-                        <div className="mb-5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                        <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                             <ListTabs
                                 lists={lists}
                                 activeList={activeList}
@@ -2745,19 +2602,12 @@ export default function RolodexPage() {
                                 setNewListName={setNewListName}
                                 creatingList={creatingList}
                                 handleCreateList={handleCreateList}
-                                renamingListId={renamingListId}
-                                setRenamingListId={setRenamingListId}
-                                renameListValue={renameListValue}
-                                setRenameListValue={setRenameListValue}
-                                handleRenameList={handleRenameList}
-                                listPickerOpen={listPickerOpen}
-                                setListPickerOpen={setListPickerOpen}
-                                handleUpdateListAppearance={handleUpdateListAppearance}
-                                setListContextMenu={setListContextMenu}
+                                onUpdateList={handleUpdateList}
+                                onTogglePin={handleToggleListPin}
+                                onDeleteList={handleDeleteList}
                                 hiddenListIds={hiddenListIds}
                                 setHiddenListIds={setHiddenListIds}
-                                handleToggleListPin={handleToggleListPin}
-                                onDiscover={handleOpenDiscovery}
+                                onDiscover={() => setShowDiscovery(true)}
                             />
                             <ViewMenu
                                 groupMode={groupMode}
@@ -2775,7 +2625,6 @@ export default function RolodexPage() {
                                 discoveryUsername={discoveryUsername}
                                 setDiscoveryUsername={setDiscoveryUsername}
                                 discoveryLoading={discoveryLoading}
-                                discoveryPrefillLoading={discoveryPrefillLoading}
                                 discoveryResult={discoveryResult}
                                 discoveryError={discoveryError}
                                 contacts={contacts}
@@ -2802,7 +2651,7 @@ export default function RolodexPage() {
                             />
                         ) : (
                             <div className="border-t border-gray-200 py-20 text-center">
-                                <p className="text-[15px] font-medium text-gray-900">No one here yet</p>
+                                <p className="text-sm font-medium text-gray-900">No one here yet</p>
                                 <p className="mt-1 text-[13px] text-gray-500">
                                     {activeList === "curated"
                                         ? "People appear here once you write a note about them."
@@ -2827,7 +2676,7 @@ export default function RolodexPage() {
                 {/* Empty State */}
                 {!loading && contacts.length === 0 && (
                     <div className="py-24 text-center">
-                        <p className="text-[17px] font-medium tracking-[-0.015em] text-gray-900">Start with one person</p>
+                        <p className="text-base font-medium tracking-tight text-gray-900">Start with one person</p>
                         <p className="mt-1.5 text-[13px] text-gray-500">Add someone by name, or by their X handle.</p>
                         <button
                             type="button"

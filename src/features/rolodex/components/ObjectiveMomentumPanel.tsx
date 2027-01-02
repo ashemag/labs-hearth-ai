@@ -420,7 +420,7 @@ export default function ObjectiveMomentumPanel({
         <aside className="mb-5 rounded-xl border border-gray-100 bg-white p-4 shadow-sm shadow-gray-200/40 dark:border-gray-800 dark:bg-gray-950 dark:shadow-none">
             <div className="mb-5 flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                    <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400 dark:text-gray-500">
+                    <div className="text-[13px] font-medium text-gray-500 dark:text-gray-400">
                         Objective
                     </div>
                     <h2 className="mt-1 truncate text-sm font-semibold text-gray-900 dark:text-white">

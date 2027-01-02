@@ -159,7 +159,7 @@ export function SheetHeader({ children, className = "" }: SheetHeaderProps) {
 
 export function SheetTitle({ children, className = "" }: SheetTitleProps) {
     return (
-        <h2 className={`text-lg font-semibold text-gray-900 dark:text-white ${className}`}>
+        <h2 className={`text-lg font-semibold tracking-tight text-gray-900 dark:text-white ${className}`}>
             {children}
         </h2>
     );

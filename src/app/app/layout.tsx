@@ -14,6 +14,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <Toaster
                 position="bottom-right"
                 richColors
+                style={{ fontFamily: "inherit" }}
                 toastOptions={{
                     classNames: {
                         toast: "z-[10000]",

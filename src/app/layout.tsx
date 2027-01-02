@@ -1,6 +1,7 @@
 // G analytics - https://analytics.google.com/analytics/web/#/
 
-import { Inter, Homemade_Apple } from "next/font/google";
+import { Homemade_Apple } from "next/font/google";
+import localFont from "next/font/local";
 
 import GoogleAnalytics from "@/components/GoogleAnalytics";
 import { AnimationControlProvider } from "@/context/animationControlContext";
@@ -8,11 +9,20 @@ import clsx from "clsx";
 import { ReactNode } from "react";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
+// next/font/google does not include Geist in this version of Next.
+const geistSans = localFont({
+  src: "./fonts/Geist-Variable.woff2",
+  weight: "100 900",
   display: "swap",
-  weight: "variable",
-  variable: "--font-inter",
+  variable: "--font-geist-sans",
+});
+
+const geistMono = localFont({
+  src: "./fonts/GeistMono-Variable.woff2",
+  weight: "100 900",
+  display: "swap",
+  preload: false,
+  variable: "--font-geist-mono",
 });
 
 const homemadeApple = Homemade_Apple({
@@ -97,9 +107,9 @@ export const metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${homemadeApple.variable}`} style={{ backgroundColor: '#faf8f5', minHeight: '100vh' }}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${homemadeApple.variable}`} style={{ backgroundColor: '#faf8f5', minHeight: '100vh' }}>
       <GoogleAnalytics GA_TRACKING_ID={process.env.NEXT_PUBLIC_GA_ID as string} />
-      <body className={clsx("text-brand-purple-darker ")} style={{ backgroundColor: '#faf8f5', minHeight: '100vh' }}>
+      <body className={clsx("font-sans text-brand-purple-darker antialiased")} style={{ backgroundColor: '#faf8f5', minHeight: '100vh' }}>
         <AnimationControlProvider>
           <div className="min-h-screen grid grid-rows-layout" style={{ backgroundColor: '#faf8f5', minHeight: '100vh' }}>
             <main className="min-w-0" style={{ backgroundColor: '#faf8f5', minHeight: '100vh' }}>{children}</main>

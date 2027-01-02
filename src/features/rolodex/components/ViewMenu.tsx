@@ -54,7 +54,7 @@ export default function ViewMenu({
             </PopoverTrigger>
             <PopoverContent
                 align="end"
-                className="w-52 rounded-xl border-gray-200 p-1.5 font-inter shadow-lg shadow-gray-900/5"
+                className="w-52 rounded-xl border-gray-200 p-1.5 shadow-lg shadow-gray-900/5"
             >
                 {GROUP_MODES.map((mode) => (
                     <MenuItem

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isLinkedInUrl, fetchLinkedInProfile } from "@/lib/linkedin";
-import { isXHandle, extractXUsername, fetchXProfile } from "@/lib/x";
+import { isXHandle, extractXUsername } from "@/lib/x";
+import { loadXProfile } from "@/server/rolodex/x-profile";
 import { normalizeLocation } from "@/lib/location/normalize";
 import { downloadAndStoreContactProfileImage } from "@/lib/profile-image-import";
 import { buildPrivateMediaUrl, normalizePrivateMediaUrl } from "@/lib/storage-urls";
@@ -301,7 +302,7 @@ export async function createContact(
         return createLinkedInContact(supabase, userId, handle);
     }
 
-    if (isXHandle(handle)) {
+    if (isXHandle(handle) || extractXUsername(handle)) {
         return createXContact(supabase, userId, handle);
     }
 
@@ -419,29 +420,25 @@ async function createXContact(
         badRequest("Invalid X handle or URL");
     }
 
-    const { data: existingProfile } = await supabase
+    const { data: existingProfile, error: lookupError } = await supabase
         .from("people_x_profiles")
         .select("people_id")
         .eq("user_id", userId)
-        .ilike("username", username)
-        .single();
+        .eq("username", username)
+        .limit(1)
+        .maybeSingle();
 
+    if (lookupError) serverError("Could not check existing X profiles.");
     if (existingProfile) {
         duplicateContact(existingProfile.people_id);
     }
 
-    console.log(`[X] Fetching profile for new contact: @${username}`);
-    const xProfile = await fetchXProfile(handle);
-
-    if (!xProfile) {
-        throw new ApiError("Could not fetch X profile. Please try again.", 404);
-    }
-
+    const { xUserId, profile } = await loadXProfile(userId, username);
     const { data: person, error: personError } = await supabase
         .from("people")
         .insert({
             user_id: userId,
-            name: xProfile.displayName,
+            name: profile.display_name,
         })
         .select()
         .single();
@@ -455,11 +452,12 @@ async function createXContact(
         supabase as SupabaseClient,
         userId,
         person.id,
-        xProfile.profileImageUrl,
+        profile.profile_image_url,
         "x"
     );
 
     if (uploadedImageUrl) {
+        profile.profile_image_url = uploadedImageUrl;
         await supabase
             .from("people")
             .update({ custom_profile_image_url: uploadedImageUrl })
@@ -467,19 +465,13 @@ async function createXContact(
             .eq("user_id", userId);
     }
 
-    const normalizedLocation = normalizeLocation(xProfile.location);
-    const tempXUserId = `manual_${username.toLowerCase()}_${Date.now()}`;
     const { error: profileError } = await supabase
         .from("people_x_profiles")
         .insert({
             user_id: userId,
             people_id: person.id,
-            x_user_id: tempXUserId,
-            username: xProfile.username,
-            display_name: xProfile.displayName,
-            bio: xProfile.bio,
-            profile_image_url: uploadedImageUrl || xProfile.profileImageUrl,
-            location: normalizedLocation,
+            x_user_id: xUserId,
+            ...profile,
             last_synced_at: new Date().toISOString(),
         });
 
@@ -489,28 +481,10 @@ async function createXContact(
         serverError("Failed to link X profile");
     }
 
-    console.log(`Imported X profile for @${xProfile.username}`, {
-        displayName: xProfile.displayName,
-        hasBio: !!xProfile.bio,
-        hasLocation: !!xProfile.location,
-        hasAvatar: !!uploadedImageUrl || !!xProfile.profileImageUrl,
-        storedAvatar: !!uploadedImageUrl,
-    });
-
     return {
         ...emptyContact(person),
         custom_profile_image_url: uploadedImageUrl || null,
-        x_profile: {
-            username: xProfile.username,
-            display_name: xProfile.displayName,
-            bio: xProfile.bio,
-            profile_image_url: uploadedImageUrl || xProfile.profileImageUrl,
-            followers_count: null,
-            following_count: null,
-            verified: false,
-            website_url: null,
-            location: normalizedLocation,
-        },
+        x_profile: profile,
     };
 }
 

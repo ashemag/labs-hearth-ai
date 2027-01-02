@@ -25,7 +25,7 @@ export default function OnboardingPage() {
             <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col justify-center px-5 py-16 sm:px-8">
                 <div className="mb-10 flex flex-col items-center gap-3">
                     <HearthLogo size={36} />
-                    <span className="text-[11px] uppercase tracking-[0.28em] text-brand-purple-light">
+                    <span className="text-brand-purple-light text-sm">
                         Welcome to Hearth
                     </span>
                 </div>
