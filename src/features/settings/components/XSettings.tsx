@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
+import { CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,7 +17,13 @@ export default function XSettings() {
     // Keep the token out of React state. It only lives in the input until it is saved.
     const input = useRef<HTMLInputElement>(null);
     const [hasInput, setHasInput] = useState(false);
+    const [replacing, setReplacing] = useState(false);
     const [pending, setPending] = useState<"save" | "remove" | null>(null);
+
+    const closeForm = () => {
+        setHasInput(false);
+        setReplacing(false);
+    };
 
     const save = async (event: React.FormEvent) => {
         event.preventDefault();
@@ -27,7 +33,7 @@ export default function XSettings() {
         try {
             setData(await requestJson(endpoint, "POST", { bearerToken }));
             if (input.current) input.current.value = "";
-            setHasInput(false);
+            closeForm();
             toast.success("X token saved");
         } catch (error) {
             toast.error("Could not save your X token", { description: errorMessage(error) });
@@ -55,7 +61,36 @@ export default function XSettings() {
         >
             {loading && <SettingsLoading label="Loading X settings" />}
             {error && <SettingsError title="Could not load X settings" message={error} onRetry={reload} />}
-            {data && (
+            {data?.hasToken && !replacing && (
+                <SettingsCard title="Bearer Token">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                        <div className="flex min-w-[12rem] flex-1 items-center gap-3">
+                            <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-green-600" />
+                            <div>
+                                <p className="text-sm font-medium">Token saved</p>
+                                <p className="text-xs text-muted-foreground">Hearth encrypts your token on the server.</p>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                            <Button type="button" variant="outline" disabled={!!pending} onClick={() => setReplacing(true)}>
+                                Replace
+                            </Button>
+                            <ConfirmDialog
+                                title="Remove your X token?"
+                                description="X lookups will stop until you add a token again. Your saved contacts stay as they are."
+                                action="Remove token"
+                                onConfirm={remove}
+                            >
+                                <Button type="button" variant="ghost" disabled={!!pending}>
+                                    {pending === "remove" && <Spinner />}
+                                    Remove
+                                </Button>
+                            </ConfirmDialog>
+                        </div>
+                    </div>
+                </SettingsCard>
+            )}
+            {data && (!data.hasToken || replacing) && (
                 <SettingsCard
                     title="Bearer Token"
                     description={
@@ -72,11 +107,10 @@ export default function XSettings() {
                             and copy the Bearer Token from Keys and Tokens.
                         </>
                     }
-                    action={data.hasToken && <Badge variant="secondary">Configured</Badge>}
                 >
                     <form autoComplete="off" onSubmit={save} className="space-y-5">
                         <div className="space-y-2">
-                            <Label htmlFor="x-bearer-token">{data.hasToken ? "New token" : "Token"}</Label>
+                            <Label htmlFor="x-bearer-token">{replacing ? "New token" : "Token"}</Label>
                             <Input
                                 ref={input}
                                 id="x-bearer-token"
@@ -85,9 +119,10 @@ export default function XSettings() {
                                 autoCapitalize="none"
                                 spellCheck={false}
                                 required
+                                autoFocus={replacing}
                                 disabled={!!pending}
                                 aria-describedby="x-token-help"
-                                placeholder={data.hasToken ? "Paste a new token to replace" : "Paste your Bearer Token"}
+                                placeholder="Paste your Bearer Token"
                                 onChange={event => setHasInput(!!event.target.value.trim())}
                             />
                             <p id="x-token-help" className="text-xs text-muted-foreground">
@@ -97,20 +132,12 @@ export default function XSettings() {
                         <div className="flex flex-wrap gap-2">
                             <Button type="submit" disabled={!!pending || !hasInput}>
                                 {pending === "save" && <Spinner />}
-                                {pending === "save" ? "Saving…" : data.hasToken ? "Replace token" : "Save token"}
+                                {pending === "save" ? "Saving…" : "Save token"}
                             </Button>
-                            {data.hasToken && (
-                                <ConfirmDialog
-                                    title="Remove your X token?"
-                                    description="X lookups will stop until you add a token again. Your saved contacts stay as they are."
-                                    action="Remove token"
-                                    onConfirm={remove}
-                                >
-                                    <Button type="button" variant="ghost" disabled={!!pending}>
-                                        {pending === "remove" && <Spinner />}
-                                        Remove token
-                                    </Button>
-                                </ConfirmDialog>
+                            {replacing && (
+                                <Button type="button" variant="ghost" disabled={!!pending} onClick={closeForm}>
+                                    Cancel
+                                </Button>
                             )}
                         </div>
                     </form>
