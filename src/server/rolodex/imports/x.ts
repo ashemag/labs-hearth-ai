@@ -1,371 +1,60 @@
 import { NextResponse } from "next/server";
-import { withUser } from "@/server/api/route";
 import { normalizeLocation } from "@/lib/location/normalize";
-import { generateEmbedding, formatEmbeddingForSupabase } from "@/lib/embeddings";
-import { downloadAndStoreContactProfileImage } from "@/lib/profile-image-import";
-import { sanitizeXBio } from "@/server/rolodex/x-profile";
+import { extractXUsername } from "@/lib/x/username";
+import { badRequest, readJsonObject, requiredString, withUser, type ServerSupabaseClient } from "@/server/api/route";
+import { findXProfile } from "../contacts/lookup";
+import { nullableText } from "../validation";
+import { sanitizeXBio } from "../x-profile";
+import { importContact } from "./shared";
 
-interface XProfileData {
-    profileUrl: string;
-    username: string | null;
-    name: string | null;
-    bio: string | null;
-    location: string | null;
-    website: string | null;
-    profileImageUrl: string | null;
-    pinnedTweet: string | null;
-    joinDate: string | null;
-    followersCount: string | null;
-    followingCount: string | null;
-    note?: string; // Optional user note from extension
-}
-
-// POST - Import or enrich a contact from X/Twitter
-export const POST = withUser(async (req, { supabase, user }) => {
+function websiteUrl(value: unknown) {
+    const text = nullableText(value, "website");
+    if (!text) return;
     try {
-        const body: XProfileData = await req.json();
-        const { username, name, bio, location: rawLocation, website, profileImageUrl, pinnedTweet, note: userNote } = body;
-
-        console.log(`[X Import] Received body keys:`, Object.keys(body));
-        console.log(`[X Import] User note:`, userNote ? `"${userNote}"` : '(none)');
-        
-        // Normalize location for consistency
-        const location = normalizeLocation(rawLocation);
-        const sanitizedBio = sanitizeXBio(bio, location || rawLocation);
-
-        if (!username?.trim()) {
-            return NextResponse.json({ error: "Username is required" }, { status: 400 });
-        }
-
-        const cleanUsername = username.trim().replace(/^@/, '').toLowerCase();
-        const displayName = name || `@${cleanUsername}`;
-
-        console.log(`[X Import] Processing: @${cleanUsername} (${displayName})`);
-
-        // Check if contact already exists with this X profile
-        let existingPeopleId: number | null = null;
-        let isUpdate = false;
-
-        // Check by X username
-        const { data: existingXProfile } = await supabase
-            .from("people_x_profiles")
-            .select("people_id")
-            .eq("user_id", user.id)
-            .ilike("username", cleanUsername)
-            .single();
-
-        if (existingXProfile) {
-            existingPeopleId = existingXProfile.people_id;
-            isUpdate = true;
-            console.log(`[X Import] Found existing contact by X username: ${existingPeopleId}`);
-        }
-
-        // If not found by X username, try to find by exact name match
-        if (!existingPeopleId && name) {
-            const { data: existingPerson } = await supabase
-                .from("people")
-                .select("id")
-                .eq("user_id", user.id)
-                .ilike("name", name.trim())
-                .single();
-
-            if (existingPerson) {
-                existingPeopleId = existingPerson.id;
-                isUpdate = true;
-                console.log(`[X Import] Found existing contact by name: ${existingPeopleId}`);
-            }
-        }
-
-        let peopleId: number;
-        let uploadedImageUrl: string | null = null;
-
-        if (isUpdate && existingPeopleId) {
-            // Update existing contact
-            peopleId = existingPeopleId;
-
-            uploadedImageUrl = await downloadAndStoreContactProfileImage(
-                supabase,
-                user.id,
-                peopleId,
-                profileImageUrl,
-                "x"
-            );
-            console.log(`[X Import] Uploaded image: ${uploadedImageUrl ? 'success' : 'failed'}`);
-
-            // Update or create X profile
-            const { data: existingX } = await supabase
-                .from("people_x_profiles")
-                .select("id")
-                .eq("people_id", peopleId)
-                .eq("user_id", user.id)
-                .single();
-
-            if (existingX) {
-                await supabase
-                    .from("people_x_profiles")
-                    .update({
-                        username: cleanUsername,
-                        display_name: name || undefined,
-                        ...(typeof bio === "string" ? { bio: sanitizedBio } : {}),
-                        location: location || undefined,
-                        website_url: website || undefined,
-                        profile_image_url: uploadedImageUrl || undefined,
-                        last_synced_at: new Date().toISOString(),
-                    })
-                    .eq("id", existingX.id);
-            } else {
-                // Create new X profile for existing contact
-                const tempXUserId = `ext_${cleanUsername}_${Date.now()}`;
-                await supabase
-                    .from("people_x_profiles")
-                    .insert({
-                        user_id: user.id,
-                        people_id: peopleId,
-                        x_user_id: tempXUserId,
-                        username: cleanUsername,
-                        display_name: name || null,
-                        bio: sanitizedBio,
-                        location: location || null,
-                        website_url: website || null,
-                        profile_image_url: uploadedImageUrl || null,
-                    });
-            }
-
-            // Update empty custom fields
-            const { data: contact } = await supabase
-                .from("people")
-                .select("custom_bio, custom_location, custom_profile_image_url, website_url")
-                .eq("id", peopleId)
-                .single();
-
-            const updates: Record<string, string | undefined> = {};
-
-            if (!contact?.custom_bio && sanitizedBio) {
-                updates.custom_bio = sanitizedBio;
-            }
-            if (!contact?.custom_location && location) {
-                updates.custom_location = location;
-            }
-            if (!contact?.custom_profile_image_url && uploadedImageUrl) {
-                updates.custom_profile_image_url = uploadedImageUrl;
-            }
-            if (!contact?.website_url && website) {
-                updates.website_url = website;
-            }
-
-            if (Object.keys(updates).length > 0) {
-                await supabase
-                    .from("people")
-                    .update({
-                        ...updates,
-                        updated_at: new Date().toISOString(),
-                    })
-                    .eq("id", peopleId);
-            }
-
-            // ADD NOTE with X data
-            const noteContent = buildXNote(pinnedTweet);
-            if (noteContent) {
-                await supabase
-                    .from("people_notes")
-                    .insert({
-                        user_id: user.id,
-                        people_id: peopleId,
-                        note: noteContent,
-                        source_type: "auto",
-                    });
-                console.log(`[X Import] Added X note for contact ${peopleId}`);
-            }
-
-            // Add website to websites table if not already there
-            if (website) {
-                const { data: existingWebsite } = await supabase
-                    .from("people_websites")
-                    .select("id")
-                    .eq("people_id", peopleId)
-                    .eq("user_id", user.id)
-                    .ilike("url", `%${website}%`)
-                    .single();
-
-                if (!existingWebsite) {
-                    await supabase
-                        .from("people_websites")
-                        .insert({
-                            user_id: user.id,
-                            people_id: peopleId,
-                            url: website.startsWith('http') ? website : `https://${website}`,
-                        });
-                }
-            }
-
-            console.log(`[X Import] Updated contact: ${displayName} (ID: ${peopleId})`);
-
-        } else {
-            // Create new contact
-            const { data: newPerson, error: personError } = await supabase
-                .from("people")
-                .insert({
-                    user_id: user.id,
-                    name: displayName,
-                    custom_bio: sanitizedBio,
-                    custom_location: location || null,
-                    custom_profile_image_url: uploadedImageUrl || null,
-                    website_url: website || null,
-                })
-                .select()
-                .single();
-
-            if (personError) {
-                console.error("[X Import] Error creating contact:", personError);
-                return NextResponse.json({ error: "Failed to create contact" }, { status: 500 });
-            }
-
-            peopleId = newPerson.id;
-
-            uploadedImageUrl = await downloadAndStoreContactProfileImage(
-                supabase,
-                user.id,
-                peopleId,
-                profileImageUrl,
-                "x"
-            );
-            console.log(`[X Import] Uploaded image: ${uploadedImageUrl ? 'success' : 'failed'}`);
-
-            if (uploadedImageUrl) {
-                await supabase
-                    .from("people")
-                    .update({ custom_profile_image_url: uploadedImageUrl })
-                    .eq("id", peopleId);
-            }
-
-            // Create X profile entry
-            const tempXUserId = `ext_${cleanUsername}_${Date.now()}`;
-            await supabase
-                .from("people_x_profiles")
-                .insert({
-                    user_id: user.id,
-                    people_id: peopleId,
-                    x_user_id: tempXUserId,
-                    username: cleanUsername,
-                    display_name: name || null,
-                    bio: sanitizedBio,
-                    location: location || null,
-                    website_url: website || null,
-                    profile_image_url: uploadedImageUrl || null,
-                });
-
-            // Add note with X data
-            const noteContent = buildXNote(pinnedTweet);
-            if (noteContent) {
-                await supabase
-                    .from("people_notes")
-                    .insert({
-                        user_id: user.id,
-                        people_id: peopleId,
-                        note: noteContent,
-                        source_type: "auto",
-                    });
-            }
-
-            // Add website to websites table
-            if (website) {
-                await supabase
-                    .from("people_websites")
-                    .insert({
-                        user_id: user.id,
-                        people_id: peopleId,
-                        url: website.startsWith('http') ? website : `https://${website}`,
-                    });
-            }
-
-            console.log(`[X Import] Created new contact: ${displayName} (ID: ${peopleId})`);
-        }
-
-        // Add user's custom note if provided (separate from auto-generated note)
-        console.log(`[X Import] Checking for user note: "${userNote}" (truthy: ${!!userNote?.trim()})`);
-        if (userNote?.trim()) {
-            let embedding: string | null = null;
-            try {
-                const embeddingVector = await generateEmbedding(userNote.trim());
-                embedding = formatEmbeddingForSupabase(embeddingVector);
-            } catch (embeddingError) {
-                console.error("[X Import] Error generating embedding for user note:", embeddingError);
-            }
-
-            const { data: noteData, error: noteError } = await supabase
-                .from("people_notes")
-                .insert({
-                    user_id: user.id,
-                    people_id: peopleId,
-                    note: userNote.trim(),
-                    source_type: "rolodex",
-                    embedding,
-                })
-                .select()
-                .single();
-
-            if (noteError) {
-                console.error(`[X Import] Error saving note:`, noteError);
-            } else {
-                console.log(`[X Import] Successfully saved note ID ${noteData.id} for contact ${peopleId}`);
-            }
-        } else {
-            console.log(`[X Import] No user note provided, skipping note creation`);
-        }
-
-        // Fetch the full contact data to return
-        const { data: contact } = await supabase
-            .from("people")
-            .select(`
-                id,
-                name,
-                created_at,
-                custom_profile_image_url,
-                custom_bio,
-                custom_location,
-                website_url,
-                hidden,
-                last_touchpoint,
-                people_x_profiles (
-                    username,
-                    display_name,
-                    bio,
-                    profile_image_url,
-                    location
-                )
-            `)
-            .eq("id", peopleId)
-            .single();
-
-        return NextResponse.json({
-            success: true,
-            isNew: !isUpdate,
-            contact: contact ? {
-                id: contact.id,
-                name: contact.name,
-                created_at: contact.created_at,
-                custom_profile_image_url: contact.custom_profile_image_url,
-                custom_bio: contact.custom_bio,
-                custom_location: contact.custom_location,
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                x_profile: (contact.people_x_profiles as any)?.[0] || null,
-            } : null,
-        });
-
-    } catch (error) {
-        console.error("[X Import] Error:", error);
-        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+        const url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+        if (url.username || url.password) return;
+        return url.href;
+    } catch {
+        // X sometimes displays a shortened label instead of a usable URL.
+        return;
     }
-});
-
-/**
- * Build a formatted note from X data - only pinned tweet
- */
-function buildXNote(pinnedTweet: string | null): string | null {
-    // Only create a note if there's a pinned tweet
-    if (pinnedTweet) {
-        return pinnedTweet;
-    }
-    
-    return null;
 }
+
+// This import receives profile data from the extension and uses no X API credits.
+export async function importXContact(supabase: ServerSupabaseClient, userId: string, body: Record<string, unknown>) {
+    const username = extractXUsername(requiredString(body.username, "Username"));
+    if (!username) badRequest("Invalid X handle or URL");
+    const name = nullableText(body.name, "name");
+    const rawLocation = nullableText(body.location, "location");
+    const location = normalizeLocation(rawLocation);
+    const bio = sanitizeXBio(nullableText(body.bio, "bio"), location || rawLocation);
+    const website = websiteUrl(body.website);
+    const match = await findXProfile(supabase, userId, username);
+
+    return importContact(supabase, userId, {
+        source: "x",
+        match,
+        name,
+        displayName: name || `@${username}`,
+        image: nullableText(body.profileImageUrl, "profileImageUrl"),
+        note: nullableText(body.note, "note"),
+        automaticNote: nullableText(body.pinnedTweet, "pinnedTweet"),
+        bio,
+        location,
+        website,
+        fields: {
+            username,
+            // A stable placeholder makes concurrent imports hit the per-user
+            // unique constraint. Never overwrite a real ID supplied by X.
+            x_user_id: match ? undefined : `ext_${username}`,
+            display_name: name || undefined,
+            bio: bio || undefined,
+            location: location || undefined,
+            website_url: website,
+        },
+    });
+}
+
+export const POST = withUser(async (req, { supabase, user }) =>
+    NextResponse.json(await importXContact(supabase, user.id, await readJsonObject(req)))
+);

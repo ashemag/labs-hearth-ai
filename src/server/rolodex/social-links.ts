@@ -1,84 +1,30 @@
-import { fetchLinkedInProfile } from "@/lib/linkedin";
-import { normalizeLocation } from "@/lib/location/normalize";
-import { ApiError, badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
-import { extractXUsername } from "@/lib/x";
-import { loadXProfile, saveXProfile } from "@/server/rolodex/x-profile";
-
-function normalizeLinkedInUrl(input: string) {
-    let cleanUrl = input.trim();
-
-    if (!cleanUrl.includes("linkedin.com")) {
-        cleanUrl = `https://www.linkedin.com/in/${cleanUrl.replace(/^\/+/, "")}`;
-    } else if (!cleanUrl.startsWith("http")) {
-        cleanUrl = `https://${cleanUrl}`;
-    }
-
-    if (!cleanUrl.match(/linkedin\.com\/(in|company)\/[a-zA-Z0-9_-]+/)) {
-        badRequest("Invalid LinkedIn URL format");
-    }
-
-    return cleanUrl;
-}
-
-async function assertOwnedContact(
-    supabase: ServerSupabaseClient,
-    userId: string,
-    peopleId: number
-) {
-    const { data: person, error } = await supabase
-        .from("people")
-        .select("id, name, custom_profile_image_url")
-        .eq("id", peopleId)
-        .eq("user_id", userId)
-        .single();
-
-    if (error || !person) {
-        throw new ApiError("Contact not found", 404);
-    }
-
-    return person;
-}
+import { parseLinkedInUrl } from "@/lib/linkedin";
+import { extractXUsername } from "@/lib/x/username";
+import { badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
+import { getOwnedContact } from "./contacts/read";
+import { loadLinkedInProfile, saveLinkedInProfile } from "./contacts/linkedin";
+import { loadXProfile, saveXProfile } from "./x-profile";
 
 export async function linkLinkedInProfile(
     supabase: ServerSupabaseClient,
     userId: string,
-    input: { peopleId: number; linkedInUrl: string }
+    { peopleId, linkedInUrl }: { peopleId: number; linkedInUrl: string }
 ) {
-    const cleanUrl = normalizeLinkedInUrl(input.linkedInUrl);
-    await assertOwnedContact(supabase, userId, input.peopleId);
+    const raw = linkedInUrl.trim();
+    const address = parseLinkedInUrl(/^\/?[a-z0-9_-]+$/i.test(raw) ? `linkedin.com/in/${raw.replace(/^\//, "")}` : raw);
+    if (!address) badRequest("Invalid LinkedIn URL format");
 
-    const profileData = await fetchLinkedInProfile(cleanUrl);
-
-    await supabase
+    await getOwnedContact(supabase, userId, peopleId);
+    const { data: existing, error } = await supabase
         .from("people_linkedin_profiles")
-        .delete()
-        .eq("people_id", input.peopleId)
-        .eq("user_id", userId);
+        .select("id, linkedin_url, profile_image_url, headline, location")
+        .eq("people_id", peopleId)
+        .eq("user_id", userId)
+        .maybeSingle();
+    if (error) serverError("Could not load this contact’s LinkedIn profile.");
 
-    const { data: linkedinProfile, error } = await supabase
-        .from("people_linkedin_profiles")
-        .insert({
-            user_id: userId,
-            people_id: input.peopleId,
-            linkedin_url: profileData?.linkedinUrl || cleanUrl,
-            profile_image_url: profileData?.profileImageUrl || null,
-            headline: profileData?.headline || null,
-            location: normalizeLocation(profileData?.location),
-        })
-        .select()
-        .single();
-
-    if (error) {
-        console.error("Error creating LinkedIn profile:", error);
-        serverError("Failed to link LinkedIn profile");
-    }
-
-    return {
-        linkedin_url: linkedinProfile.linkedin_url,
-        profile_image_url: linkedinProfile.profile_image_url,
-        headline: linkedinProfile.headline,
-        location: linkedinProfile.location,
-    };
+    const account = await loadLinkedInProfile(supabase, userId, address, peopleId);
+    return saveLinkedInProfile(supabase, userId, peopleId, account, existing ?? undefined);
 }
 
 export async function unlinkLinkedInProfile(
@@ -105,7 +51,7 @@ export async function linkXProfile(
 ) {
     const username = extractXUsername(input.handle);
     if (!username) badRequest("Invalid X handle or URL");
-    const person = await assertOwnedContact(supabase, userId, input.peopleId);
+    const person = await getOwnedContact(supabase, userId, input.peopleId);
     const account = await loadXProfile(supabase, userId, username, person.id);
     const { data: existingProfile, error: existingError } = await supabase
         .from("people_x_profiles")

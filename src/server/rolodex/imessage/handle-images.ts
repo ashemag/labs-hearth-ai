@@ -7,14 +7,14 @@ export const POST = withUser(async (req, { supabase, user }) => {
     try {
         const { images } = await req.json() as { images: Record<string, string> };
 
-        if (!images || typeof images !== "object") {
+        if (!images || typeof images !== "object" || Array.isArray(images)) {
             return NextResponse.json({ error: "images object is required" }, { status: 400 });
         }
 
         let uploaded = 0;
 
         for (const [handleId, dataUri] of Object.entries(images)) {
-            if (!dataUri) continue;
+            if (typeof dataUri !== "string" || !handleId || /[\\/]/.test(handleId)) continue;
 
             const match = dataUri.match(/^data:([^;]+);base64,(.+)$/);
             if (!match) continue;
@@ -35,17 +35,11 @@ export const POST = withUser(async (req, { supabase, user }) => {
                     upsert: true,
                 });
 
-            if (uploadError) {
-                console.error(`[Handle Images] Upload error for ${handleId}:`, uploadError);
-            } else {
-                uploaded++;
-            }
+            if (!uploadError) uploaded++;
         }
 
-        console.log(`[Handle Images] Uploaded ${uploaded} handle images for user ${user.id}`);
         return NextResponse.json({ success: true, uploaded });
-    } catch (error) {
-        console.error("[Handle Images] Error:", error);
+    } catch {
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
 }, { allowBearer: true });

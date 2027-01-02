@@ -6,7 +6,7 @@ import {
     parseStageMembers,
     setListMemberStage,
 } from "@/server/rolodex/list-members";
-import { requiredRolodexId } from "@/server/rolodex/lists";
+import { requiredRolodexId } from "@/server/rolodex/validation";
 
 // POST - Add a contact to a list
 export const POST = withUser(async (req, { supabase, user }) => {

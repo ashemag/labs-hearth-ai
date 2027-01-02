@@ -2,7 +2,7 @@ import type { User } from "@supabase/supabase-js";
 import type { CurrentUser } from "@/features/auth/current-user";
 import { buildPrivateMediaUrl, normalizePrivateMediaUrl } from "@/lib/storage-urls";
 import { ApiError, badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
-import { isRolodexId } from "@/server/rolodex/lists";
+import { isRolodexId } from "@/server/rolodex/validation";
 
 const allowedAvatarTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const maxAvatarSize = 5 * 1024 * 1024;

@@ -1,4 +1,5 @@
 import { ApiError, badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
+import { isRolodexId, requiredRolodexId } from "./validation";
 
 type ListMemberRow = {
     people_id: number;
@@ -22,17 +23,6 @@ const maxStages = 12;
 const maxTarget = 1_000_000;
 const memberLookupBatchSize = 250;
 const staleMembersMessage = "Some contacts are no longer available. Reload the page and try again.";
-
-// Lists, members, and stages all use PostgreSQL SERIAL keys.
-export function isRolodexId(value: unknown): value is number {
-    return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2_147_483_647;
-}
-
-export function requiredRolodexId(value: unknown, name: string) {
-    const id = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
-    if (!isRolodexId(id)) badRequest(`Invalid ${name}`);
-    return id;
-}
 
 type ListRow = {
     id: number;

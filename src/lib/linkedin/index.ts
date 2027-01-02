@@ -9,10 +9,6 @@ import OpenAI from "openai";
 
 const SERPAPI_KEY = process.env.SERPAPI_KEY;
 
-const openai = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
-});
-
 export interface LinkedInProfile {
     fullName: string;
     linkedinUrl: string;
@@ -21,34 +17,28 @@ export interface LinkedInProfile {
     location: string | null;
 }
 
-/**
- * Extract LinkedIn username/handle from a LinkedIn URL
- */
-export function extractLinkedInUsername(url: string): string | null {
-    // Handle various LinkedIn URL formats:
-    // https://www.linkedin.com/in/username
-    // https://linkedin.com/in/username
-    // https://www.linkedin.com/in/username/
-    // linkedin.com/in/username
-    const patterns = [
-        /linkedin\.com\/in\/([a-zA-Z0-9\-_]+)/i,
-    ];
-
-    for (const pattern of patterns) {
-        const match = url.match(pattern);
-        if (match) {
-            return match[1];
-        }
+export function parseLinkedInUrl(value: string) {
+    const match = value.trim().match(
+        /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)?linkedin\.com\/(in|company)\/([^/?#]+)/i
+    );
+    if (!match) return null;
+    try {
+        const slug = decodeURIComponent(match[2]).normalize("NFC").toLowerCase();
+        if (!/^[\p{L}\p{N}\p{M}_-]+$/u.test(slug)) return null;
+        const kind = match[1].toLowerCase();
+        return { path: `${kind}/${slug}`, url: `https://www.linkedin.com/${kind}/${encodeURIComponent(slug)}` };
+    } catch {
+        return null;
     }
-
-    return null;
 }
 
-/**
- * Check if a string is a LinkedIn URL
- */
-export function isLinkedInUrl(input: string): boolean {
-    return /linkedin\.com\/in\//i.test(input);
+export function extractLinkedInUsername(value: string) {
+    const address = parseLinkedInUrl(value);
+    return address?.path.startsWith("in/") ? address.path.slice(3) : null;
+}
+
+export function isLinkedInUrl(input: string) {
+    return Boolean(extractLinkedInUsername(input));
 }
 
 /**
@@ -58,12 +48,11 @@ export function isLinkedInUrl(input: string): boolean {
 export async function fetchLinkedInProfile(linkedinUrl: string): Promise<LinkedInProfile | null> {
     const username = extractLinkedInUsername(linkedinUrl);
     if (!username) {
-        console.error("[LinkedIn] Could not extract username from URL:", linkedinUrl);
         return null;
     }
 
     // Normalize the LinkedIn URL
-    const normalizedUrl = `https://www.linkedin.com/in/${username}`;
+    const normalizedUrl = `https://www.linkedin.com/in/${encodeURIComponent(username)}`;
 
     // Try SerpAPI first (recommended)
     if (SERPAPI_KEY) {
@@ -72,11 +61,9 @@ export async function fetchLinkedInProfile(linkedinUrl: string): Promise<LinkedI
             if (profile) {
                 return profile;
             }
-        } catch (error) {
-            console.error("[LinkedIn] SerpAPI error:", error);
+        } catch {
+            console.error("[LinkedIn] SerpAPI error");
         }
-    } else {
-        console.warn("[LinkedIn] SERPAPI_KEY not configured - add it to .env for profile images");
     }
 
     // Fallback: Try to fetch Open Graph data from LinkedIn page directly
@@ -85,8 +72,8 @@ export async function fetchLinkedInProfile(linkedinUrl: string): Promise<LinkedI
         if (profile) {
             return profile;
         }
-    } catch (error) {
-        console.error("[LinkedIn] Open Graph fetch error:", error);
+    } catch {
+        console.error("[LinkedIn] Open Graph fetch error");
     }
 
     // Last resort: Return what we can from the URL
@@ -108,6 +95,7 @@ async function extractBioWithLLM(title: string, snippet: string): Promise<{ head
     }
 
     try {
+        const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 10000, maxRetries: 0 });
         const response = await openai.chat.completions.create({
             model: "gpt-4o-mini",
             messages: [
@@ -139,15 +127,15 @@ Return ONLY valid JSON, no other text. Example:
         try {
             const parsed = JSON.parse(content);
             return {
-                headline: parsed.headline || null,
-                location: parsed.location || null,
+                headline: typeof parsed.headline === "string" ? parsed.headline : null,
+                location: typeof parsed.location === "string" ? parsed.location : null,
             };
         } catch {
             // If JSON parsing fails, treat the whole response as headline
             return { headline: content, location: null };
         }
-    } catch (error) {
-        console.error("[LinkedIn] LLM extraction error:", error);
+    } catch {
+        console.error("[LinkedIn] LLM extraction error");
         return { headline: null, location: null };
     }
 }
@@ -161,8 +149,6 @@ async function fetchViaSerpAPI(linkedinUrl: string, username: string): Promise<L
         return null;
     }
 
-    console.log(`[LinkedIn] Fetching profile via SerpAPI for ${username}`);
-
     // Run both searches in parallel for speed
     const [bioData, imageUrl] = await Promise.all([
         fetchBioViaSerpAPI(username),
@@ -173,8 +159,6 @@ async function fetchViaSerpAPI(linkedinUrl: string, username: string): Promise<L
     const headline = bioData?.headline || null;
     const location = bioData?.location || null;
     const profileImageUrl = imageUrl;
-
-    console.log(`[LinkedIn] Found: ${fullName}, bio: ${headline ? 'yes' : 'no'}, location: ${location || 'no'}, image: ${profileImageUrl ? 'yes' : 'no'}`);
 
     return {
         fullName,
@@ -197,8 +181,7 @@ async function fetchBioViaSerpAPI(username: string): Promise<{ fullName: string;
     const apiUrl = `https://serpapi.com/search.json?q=${searchQuery}&api_key=${SERPAPI_KEY}&engine=google`;
 
     try {
-        console.log(`[LinkedIn] Fetching bio via SerpAPI for ${username}`);
-        const response = await fetch(apiUrl);
+        const response = await fetch(apiUrl, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000) });
 
         if (!response.ok) {
             console.error("[LinkedIn] SerpAPI bio search not ok:", response.status);
@@ -234,8 +217,8 @@ async function fetchBioViaSerpAPI(username: string): Promise<{ fullName: string;
         }
 
         return { fullName, headline, location };
-    } catch (error) {
-        console.error("[LinkedIn] Error fetching bio via SerpAPI:", error);
+    } catch {
+        console.error("[LinkedIn] Error fetching bio via SerpAPI");
         return null;
     }
 }
@@ -254,8 +237,7 @@ async function fetchImageViaSerpAPI(linkedinUrl: string): Promise<string | null>
     const apiUrl = `https://serpapi.com/search.json?q=${searchQuery}&api_key=${SERPAPI_KEY}&engine=google_images&num=5`;
 
     try {
-        console.log(`[LinkedIn] Fetching image via SerpAPI Images for ${linkedinUrl}`);
-        const response = await fetch(apiUrl);
+        const response = await fetch(apiUrl, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000) });
 
         if (!response.ok) {
             console.error("[LinkedIn] SerpAPI image search not ok:", response.status);
@@ -268,8 +250,7 @@ async function fetchImageViaSerpAPI(linkedinUrl: string): Promise<string | null>
         if (data.images_results && data.images_results.length > 0) {
             // Look for LinkedIn source first
             const linkedInImage = data.images_results.find(
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                (img: any) => img.source?.toLowerCase().includes("linkedin") ||
+                (img: { source?: string; link?: string }) => img.source?.toLowerCase().includes("linkedin") ||
                     img.link?.toLowerCase().includes("linkedin.com")
             );
 
@@ -284,8 +265,8 @@ async function fetchImageViaSerpAPI(linkedinUrl: string): Promise<string | null>
         }
 
         return null;
-    } catch (error) {
-        console.error("[LinkedIn] Error fetching image via SerpAPI:", error);
+    } catch {
+        console.error("[LinkedIn] Error fetching image via SerpAPI");
         return null;
     }
 }
@@ -297,6 +278,8 @@ async function fetchImageViaSerpAPI(linkedinUrl: string): Promise<string | null>
 async function fetchViaOpenGraph(linkedinUrl: string): Promise<LinkedInProfile | null> {
     try {
         const response = await fetch(linkedinUrl, {
+            cache: "no-store",
+            signal: AbortSignal.timeout(10000),
             headers: {
                 "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -332,8 +315,8 @@ async function fetchViaOpenGraph(linkedinUrl: string): Promise<LinkedInProfile |
             headline: ogDescription || null,
             location: null,
         };
-    } catch (error) {
-        console.error("[LinkedIn] Error fetching Open Graph data:", error);
+    } catch {
+        console.error("[LinkedIn] Error fetching Open Graph data");
         return null;
     }
 }

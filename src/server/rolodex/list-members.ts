@@ -1,5 +1,6 @@
 import { ApiError, badRequest, serverError, type ServerSupabaseClient } from "@/server/api/route";
-import { requiredRolodexId, uniquePositiveIds } from "./lists";
+import { uniquePositiveIds } from "./lists";
+import { requiredRolodexId } from "./validation";
 
 type StageMembers = { peopleId: number } | { peopleIds: number[] };
 

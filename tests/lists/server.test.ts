@@ -1,29 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createClient } from "@supabase/supabase-js";
+import { database } from "../support/database";
 import { parseStageMembers, setListMemberStage } from "@/server/rolodex/list-members";
 import {
     createRolodexList,
     parseListStages,
-    requiredRolodexId,
     uniquePositiveIds,
 } from "@/server/rolodex/lists";
+import { requiredRolodexId } from "@/server/rolodex/validation";
 import { setDefaultList } from "@/server/user/profile";
-
-// Use Supabase's query builder and replace only the HTTP transport.
-function database(...responses: Response[]) {
-    const requests: Request[] = [];
-    const client = createClient("https://supabase.invalid", "test-key", {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: {
-            fetch: async (input, init) => {
-                requests.push(new Request(input, init));
-                return responses.shift() ?? Response.json({}, { status: 400 });
-            },
-        },
-    });
-    return { client, requests };
-}
 
 test("list and stage IDs must fit the database key type", () => {
     assert.equal(requiredRolodexId("23", "id"), 23);

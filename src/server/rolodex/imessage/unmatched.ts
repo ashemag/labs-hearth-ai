@@ -1,5 +1,9 @@
+import { parseHandle, storedHandleValues } from "./handles";
 import { NextResponse } from "next/server";
-import { withUser } from "@/server/api/route";
+import { ApiError, badRequest, readJsonObject, requiredString, serverError, withUser, type ServerSupabaseClient } from "@/server/api/route";
+import { getOwnedContact } from "../contacts/read";
+import { insertPerson, rollbackNewPerson } from "../contacts/create";
+import { nullableText, requiredRolodexId } from "../validation";
 import { buildPrivateMediaUrl } from "@/lib/storage-urls";
 
 // GET - Fetch unmatched iMessage handles (grouped by handle_id)
@@ -57,7 +61,6 @@ export const GET = withUser(async (_req, { supabase, user }) => {
             .list(`${user.id}/handles`, { limit: 1000 });
 
         const fileSet = new Set((allHandleFiles || []).map(f => f.name));
-        console.log(`[iMessage Unmatched] Found ${fileSet.size} handle image files in storage`);
 
         for (const item of unmatched) {
             for (const ext of ["jpg", "png"]) {
@@ -70,18 +73,15 @@ export const GET = withUser(async (_req, { supabase, user }) => {
             }
         }
 
-        console.log(`[iMessage Unmatched] Matched ${Object.keys(handleImages).length} of ${unmatched.length} handles to images`);
-
         return NextResponse.json({ unmatched, handleImages });
-    } catch (error) {
-        console.error("[iMessage Unmatched] Error:", error);
+    } catch {
         return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
 });
 
-// Helper: upload base64 image to Supabase Storage and return public URL
+// Helper: upload base64 image to Supabase Storage and return private URL
 async function uploadContactImage(
-    supabase: ReturnType<typeof import("@supabase/supabase-js").createClient>,
+    supabase: ServerSupabaseClient,
     userId: string,
     contactId: number,
     imageBase64: string
@@ -108,88 +108,87 @@ async function uploadContactImage(
             });
 
         if (uploadError) {
-            console.error("[iMessage Unmatched] Image upload error:", uploadError);
             return null;
         }
 
         return buildPrivateMediaUrl("contact-images", filename);
-    } catch (err) {
-        console.error("[iMessage Unmatched] Image upload exception:", err);
+    } catch {
         return null;
     }
 }
 
-// Helper: link handle to contact (shared by PATCH and POST)
-async function linkHandleToContact(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    supabase: any,
+function parseAssignment(body: Record<string, unknown>) {
+    const handleId = requiredString(body.handle_id, "handle_id");
+    if (/[\\/]/.test(handleId)) badRequest("Invalid handle");
+    const { type, value } = parseHandle(handleId);
+    if (!value) badRequest("Invalid handle");
+    const imageBase64 = nullableText(body.image_base64, "image_base64");
+    return { handleId, type, value, imageBase64 };
+}
+
+async function alreadyLinked(
+    supabase: ServerSupabaseClient,
     userId: string,
-    handleId: string,
-    peopleId: number,
-    imageBase64?: string
+    handle: ReturnType<typeof parseAssignment>,
+    peopleId?: number
 ) {
-    // Update all messages with this handle_id to link to the contact
+    const { data, error } = await supabase.from("people_contact_info").select("people_id")
+        .eq("user_id", userId).eq("type", handle.type).in("value", storedHandleValues(handle));
+    if (error) serverError("Failed to check contact info");
+    // Sync defers shared identifiers to an explicit choice. Either existing
+    // owner may be selected for these messages, but a third person may not.
+    if (peopleId && data.some(row => row.people_id === peopleId)) return true;
+    if (data.length) {
+        const message = "This handle is already linked to an existing contact";
+        throw new ApiError(message, 409, { error: message, existing_contact_id: data[0].people_id });
+    }
+    return false;
+}
+
+// Validate both the target account and potential conflicts before assigning any messages.
+export async function linkHandleToContact(
+    supabase: ServerSupabaseClient,
+    userId: string,
+    body: Record<string, unknown>,
+    create: boolean
+) {
+    const handle = parseAssignment(body);
+    const { handleId, type, value, imageBase64 } = handle;
+    const existing = create ? null : await getOwnedContact(
+        supabase, userId, requiredRolodexId(body.people_id, "people_id")
+    );
+    const linked = await alreadyLinked(supabase, userId, handle, existing?.id);
+    const person = existing ?? await insertPerson(supabase, userId, requiredString(body.name, "name"));
+    const peopleId = person.id;
+    if (!linked) {
+        const { error: infoError } = await supabase
+            .from("people_contact_info")
+            .insert({ user_id: userId, people_id: peopleId, type, value });
+        if (infoError && infoError.code !== "23505") {
+            if (create) await rollbackNewPerson(supabase, userId, peopleId);
+            serverError("Failed to save contact info");
+        }
+    }
+
     const { error: updateError, count } = await supabase
         .from("people_imessages")
-        .update({ people_id: peopleId })
+        .update({ people_id: peopleId }, { count: "exact" })
         .eq("user_id", userId)
         .eq("handle_id", handleId)
         .is("people_id", null);
-
-    if (updateError) {
-        throw new Error(updateError.message);
-    }
-
-    // Save phone/email to people_contact_info (skip if already linked to another contact)
-    const isEmail = handleId.includes("@");
-    const type = isEmail ? "email" : "phone";
-    const value = isEmail ? handleId.toLowerCase().trim() : handleId.replace(/[^+\d]/g, "");
-
-    // Check if this handle is already linked to a different contact
-    const { data: existingInfo } = await supabase
-        .from("people_contact_info")
-        .select("people_id")
-        .eq("user_id", userId)
-        .eq("type", type)
-        .eq("value", value)
-        .neq("people_id", peopleId)
-        .limit(1)
-        .maybeSingle();
-
-    if (existingInfo) {
-        console.log(`[iMessage Unmatched] Handle ${handleId} already linked to contact ${existingInfo.people_id}, skipping duplicate`);
-        throw new Error(`This handle is already linked to another contact (ID: ${existingInfo.people_id})`);
-    }
-
-    const { error: infoError } = await supabase
-        .from("people_contact_info")
-        .insert({
-            user_id: userId,
-            people_id: peopleId,
-            type,
-            value,
-        });
-
-    if (infoError && infoError.code !== "23505") {
-        console.error("[iMessage Unmatched] Failed to save contact info:", infoError);
-    }
+    if (updateError) serverError("Failed to link messages");
 
     // Upload Apple contact image if provided (base64) or copy from handle storage
-    const { data: existingContact } = await supabase
-        .from("people")
-        .select("custom_profile_image_url")
-        .eq("id", peopleId)
-        .single();
-
-    if (!existingContact?.custom_profile_image_url) {
+    if (!person.custom_profile_image_url) {
         if (imageBase64) {
             const imageUrl = await uploadContactImage(supabase, userId, peopleId, imageBase64);
             if (imageUrl) {
                 await supabase
                     .from("people")
                     .update({ custom_profile_image_url: imageUrl })
-                    .eq("id", peopleId);
-                console.log(`[iMessage Unmatched] Uploaded Apple contact image for contact ${peopleId}`);
+                    .eq("id", peopleId)
+                    .eq("user_id", userId)
+                    .is("custom_profile_image_url", null);
             }
         } else {
             // Try to copy from handle image storage
@@ -213,8 +212,9 @@ async function linkHandleToContact(
                         await supabase
                             .from("people")
                             .update({ custom_profile_image_url: buildPrivateMediaUrl("contact-images", destFilename) })
-                            .eq("id", peopleId);
-                        console.log(`[iMessage Unmatched] Copied handle image to contact ${peopleId}`);
+                            .eq("id", peopleId)
+                            .eq("user_id", userId)
+                            .is("custom_profile_image_url", null);
                     }
                     break;
                 }
@@ -238,87 +238,17 @@ async function linkHandleToContact(
             .from("people")
             .update({ last_touchpoint: latestMsg.message_date })
             .eq("id", peopleId)
+            .eq("user_id", userId)
             .or(`last_touchpoint.is.null,last_touchpoint.lt.${latestMsg.message_date}`);
     }
 
-    return count;
+    return { success: true, linked: count, ...(create ? { contact_id: peopleId } : {}) };
 }
 
-// PATCH - Link an unmatched handle to an existing Rolodex contact
-export const PATCH = withUser(async (req, { supabase, user }) => {
-    try {
-        const { handle_id, people_id, image_base64 } = await req.json();
+export const PATCH = withUser(async (req, { supabase, user }) =>
+    NextResponse.json(await linkHandleToContact(supabase, user.id, await readJsonObject(req), false))
+);
 
-        if (!handle_id || !people_id) {
-            return NextResponse.json({ error: "handle_id and people_id are required" }, { status: 400 });
-        }
-
-        const count = await linkHandleToContact(supabase, user.id, handle_id, people_id, image_base64);
-
-        console.log(`[iMessage Unmatched] Linked ${handle_id} → contact ${people_id} (${count} messages)`);
-        return NextResponse.json({ success: true, linked: count });
-    } catch (error) {
-        console.error("[iMessage Unmatched] Error:", error);
-        const message = error instanceof Error ? error.message : "Internal server error";
-        if (message.includes("already linked")) {
-            return NextResponse.json({ error: message }, { status: 409 });
-        }
-        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-    }
-});
-
-// POST - Create a new Rolodex contact from an unmatched handle and link it
-export const POST = withUser(async (req, { supabase, user }) => {
-    try {
-        const { handle_id, name, image_base64 } = await req.json();
-
-        if (!handle_id || !name) {
-            return NextResponse.json({ error: "handle_id and name are required" }, { status: 400 });
-        }
-
-        // Check if this handle is already linked to an existing contact
-        const isEmail = handle_id.includes("@");
-        const infoType = isEmail ? "email" : "phone";
-        const infoValue = isEmail ? handle_id.toLowerCase().trim() : handle_id.replace(/[^+\d]/g, "");
-
-        const { data: existingLink } = await supabase
-            .from("people_contact_info")
-            .select("people_id")
-            .eq("user_id", user.id)
-            .eq("type", infoType)
-            .eq("value", infoValue)
-            .limit(1)
-            .maybeSingle();
-
-        if (existingLink) {
-            return NextResponse.json(
-                { error: "This handle is already linked to an existing contact", existing_contact_id: existingLink.people_id },
-                { status: 409 }
-            );
-        }
-
-        // Create the new contact
-        const { data: person, error: personError } = await supabase
-            .from("people")
-            .insert({
-                user_id: user.id,
-                name: name.trim(),
-            })
-            .select()
-            .single();
-
-        if (personError) {
-            console.error("[iMessage Unmatched] Error creating contact:", personError);
-            return NextResponse.json({ error: "Failed to create contact" }, { status: 500 });
-        }
-
-        // Link the handle and upload image
-        const count = await linkHandleToContact(supabase, user.id, handle_id, person.id, image_base64);
-
-        console.log(`[iMessage Unmatched] Created "${name}" (id: ${person.id}) and linked ${handle_id} (${count} messages)`);
-        return NextResponse.json({ success: true, contact_id: person.id, linked: count });
-    } catch (error) {
-        console.error("[iMessage Unmatched] Error:", error);
-        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-    }
-});
+export const POST = withUser(async (req, { supabase, user }) =>
+    NextResponse.json(await linkHandleToContact(supabase, user.id, await readJsonObject(req), true))
+);

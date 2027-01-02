@@ -10,10 +10,10 @@ import {
     deleteRolodexList,
     listRolodexLists,
     parseListStages,
-    requiredRolodexId,
     uniquePositiveIds,
     updateRolodexList,
 } from "@/server/rolodex/lists";
+import { requiredRolodexId } from "@/server/rolodex/validation";
 
 function listDetails({ color, emoji, stages }: Record<string, unknown>) {
     if (color != null && typeof color !== "string") badRequest("Invalid color");

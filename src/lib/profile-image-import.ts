@@ -1,74 +1,72 @@
+import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildPrivateMediaUrl } from "@/lib/storage-urls";
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+type Source = "x" | "linkedin" | "profile";
 
-function getImageType(contentType: string | null, bytes: Uint8Array) {
-    const type = contentType?.split(";")[0].trim().toLowerCase() || "";
-
-    if (["image/jpeg", "image/png", "image/webp", "image/gif"].includes(type)) {
-        return type;
+// Determine the stored type from the bytes, never from an external name or header.
+export function contactImageFormat(bytes: Buffer) {
+    if (bytes.length < 12) return null;
+    if (bytes.readUIntBE(0, 3) === 0xffd8ff) return { type: "image/jpeg", extension: "jpg" };
+    if (bytes.readUInt32BE(0) === 0x89504e47 && bytes.readUInt32BE(4) === 0x0d0a1a0a) {
+        return { type: "image/png", extension: "png" };
     }
-
-    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
-    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
-    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return "image/gif";
-    if (
-        bytes[0] === 0x52 &&
-        bytes[1] === 0x49 &&
-        bytes[2] === 0x46 &&
-        bytes[3] === 0x46 &&
-        bytes[8] === 0x57 &&
-        bytes[9] === 0x45 &&
-        bytes[10] === 0x42 &&
-        bytes[11] === 0x50
-    ) {
-        return "image/webp";
+    if (/^GIF8[79]a$/.test(bytes.toString("latin1", 0, 6))) return { type: "image/gif", extension: "gif" };
+    if (bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP") {
+        return { type: "image/webp", extension: "webp" };
     }
-
     return null;
 }
 
-function extensionForType(type: string) {
-    switch (type) {
-        case "image/png":
-            return "png";
-        case "image/webp":
-            return "webp";
-        case "image/gif":
-            return "gif";
-        default:
-            return "jpg";
+export function providerImageUrl(value: string | null | undefined, source: Source) {
+    if (!value) return null;
+    try {
+        const url = new URL(value);
+        if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
+        if (source !== "linkedin" && url.hostname === "pbs.twimg.com") return url.href;
+        if (source !== "x" && url.hostname.endsWith(".licdn.com")) return url.href;
+    } catch {
+        return null;
     }
+    return null;
 }
 
-function getImageCandidates(imageUrl: string) {
+function imageCandidates(imageUrl: string) {
     const candidates = new Set([imageUrl]);
-
-    if (imageUrl.includes("pbs.twimg.com/profile_images")) {
-        [
-            ["_400x400.", "_normal."],
-            ["_400x400.", "_bigger."],
-            ["_400x400.", "."],
-            ["_normal.", "_400x400."],
-            ["_bigger.", "_400x400."],
-            ["_mini.", "_400x400."],
-            ["_x96.", "_400x400."],
-            ["_200x200.", "_400x400."],
-            ["name=400x400", "name=normal"],
-            ["name=400x400", "name=bigger"],
-            ["name=400x400", "name=large"],
-            ["name=small", "name=400x400"],
-            ["name=normal", "name=400x400"],
-            ["name=bigger", "name=400x400"],
-        ].forEach(([from, to]) => {
-            if (imageUrl.includes(from)) {
-                candidates.add(imageUrl.replace(from, to));
-            }
-        });
+    const url = new URL(imageUrl);
+    if (url.hostname === "pbs.twimg.com" && url.pathname.startsWith("/profile_images/")) {
+        for (const size of ["400x400", "normal", "bigger", ""]) {
+            const variant = new URL(imageUrl);
+            variant.pathname = url.pathname.replace(/_(normal|mini|bigger|\d+x\d+)\./, size ? `_${size}.` : ".");
+            if (variant.searchParams.has("name")) variant.searchParams.set("name", size || "large");
+            candidates.add(variant.href);
+        }
     }
+    return candidates;
+}
 
-    return [...candidates];
+async function readImage(response: Response) {
+    if (!response.ok || Number(response.headers.get("content-length")) > MAX_IMAGE_BYTES) {
+        await response.body?.cancel();
+        return null;
+    }
+    if (!response.body) return null;
+
+    // Bound the actual decoded stream as well as the declared length.
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return Buffer.concat(chunks, size);
+        size += value.length;
+        if (size > MAX_IMAGE_BYTES) {
+            await reader.cancel();
+            return null;
+        }
+        chunks.push(value);
+    }
 }
 
 export async function downloadAndStoreContactProfileImage(
@@ -76,62 +74,36 @@ export async function downloadAndStoreContactProfileImage(
     userId: string,
     peopleId: number,
     imageUrl: string | null | undefined,
-    source: "x" | "linkedin" | "profile" = "profile"
+    source: Source = "profile",
+    mode: "replace" | "versioned" = "replace"
 ) {
-    if (!imageUrl) return null;
-    if (imageUrl.startsWith("/api/media/")) return imageUrl;
-
-    for (const candidateUrl of getImageCandidates(imageUrl)) {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 10000);
-
+    const trustedUrl = providerImageUrl(imageUrl, source);
+    if (!trustedUrl) return null;
+    const signal = AbortSignal.timeout(10000);
+    for (const candidate of imageCandidates(trustedUrl)) {
         try {
-            const response = await fetch(candidateUrl, {
-                signal: controller.signal,
-                headers: {
-                    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-                    Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-                },
+            const response = await fetch(candidate, {
+                signal,
+                redirect: "error",
+                cache: "no-store",
+                headers: { Accept: "image/jpeg,image/png,image/webp,image/gif" },
             });
+            const bytes = await readImage(response);
+            if (!bytes) continue;
+            const format = contactImageFormat(bytes);
+            if (!format) continue;
 
-            if (!response.ok) {
-                console.error(`[Profile Image Import] Failed to fetch image: ${response.status}`);
-                continue;
-            }
-
-            const arrayBuffer = await response.arrayBuffer();
-            if (arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > MAX_IMAGE_BYTES) {
-                console.error("[Profile Image Import] Image size is invalid");
-                continue;
-            }
-
-            const bytes = new Uint8Array(arrayBuffer);
-            const contentType = getImageType(response.headers.get("content-type"), bytes);
-            if (!contentType) {
-                console.error("[Profile Image Import] Response was not a supported image");
-                continue;
-            }
-
-            const filename = `${userId}/${peopleId}/${source}_profile.${extensionForType(contentType)}`;
-            const { error } = await supabase.storage
-                .from("contact-images")
-                .upload(filename, bytes, {
-                    contentType,
-                    upsert: true,
-                });
-
-            if (error) {
-                console.error("[Profile Image Import] Upload error:", error);
-                return null;
-            }
-
-            return buildPrivateMediaUrl("contact-images", filename);
-        } catch (error) {
-            console.error("[Profile Image Import] Error:", error);
-        } finally {
-            clearTimeout(timeout);
+            // Extension imports must win an optimistic database write before
+            // changing what an existing profile URL displays.
+            const suffix = mode === "versioned" ? `-${randomUUID()}` : "";
+            const filename = `${userId}/${peopleId}/${source}_profile${suffix}.${format.extension}`;
+            const { error } = await supabase.storage.from("contact-images")
+                .upload(filename, bytes, { contentType: format.type, upsert: mode === "replace" });
+            return error ? null : buildPrivateMediaUrl("contact-images", filename);
+        } catch {
+            // Profile photos are optional. Try the next size within the same deadline.
+            if (signal.aborted) return null;
         }
     }
-
     return null;
 }
